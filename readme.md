@@ -43,18 +43,6 @@ These are Blender Cycles renders. Both plastic parts are drawn from the sliced p
 | ![The base with its keyholes](docs/images/revb/underside.jpg) The base: sunk screw heads, keyholes, and the magnets sealed inside | ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle |
 | ![The printed plastic up close](docs/images/revb/infill.jpg) The printed plastic up close | |
 
-### On a wall
-
-Forty-eight counters in a 54 cm square, in blocks of three turned a quarter from one block to the next, each hung on two screws. Forty-seven I²C cables join them port to port in a single chain, and one lead runs down the wall to the Muon3 station. The lights draw the track of a muon crossing the piece.
-
-![Forty-eight counters on a gallery wall](docs/images/revb/gallery.jpg)
-
-| The room | Close up |
-|---|---|
-| ![The piece in a dim gallery](docs/images/revb/galleryroom.jpg) | ![Cables between the counters](docs/images/revb/galleryclose.jpg) |
-
-This is a picture, not a tested build. By a rough estimate one chain of 48 is too much for a single I²C bus (about 0.75 nF against the 400 pF allowed) and for thin cable carrying all the 3.3 V supply. A real one would need about three chains of 16 behind an I²C switch, power fed in at several points, and addresses set by software.
-
 ## How it works
 
 ```mermaid
