@@ -23,13 +23,11 @@ A 400 V Geiger counter board for one SBM-20 tube. It plugs into [Muon3](https://
 | Board | 119 × 31.4 mm, 2 layers, black, parts on one side, made for JLCPCB |
 | Case | Smooth lofted shell in clear PETG, 128.6 × 37.6 × 22.3 mm, two parts held by four M3 × 10 screws from below, keyholes to hang it, room for eight optional magnets |
 | Supply current | about 4 mA from 3.3 V at 400 V with no tube current (simulated, lights off, without the controller) |
-| Assembled board, quoted | $12.41 each for 5, $7.69 each for 10, before shipping, tube and case |
+| Assembled board, quoted | 10 for $72.50 ($7.25 each), or $66.62 ($6.66 each) if you solder the tube clips; before shipping, tube and case |
 
 ## Gallery
 
-> The case was just redesigned as a smooth lofted shell. New pictures are rendering; until they land, the ones below that show the case still show the earlier one.
-
-These are Blender Cycles renders. Both plastic parts are drawn from the sliced print files, line by line. The hairline gaps left between the printed lines are what makes the plastic cloudy all the way through.
+These are Blender Cycles renders. Both plastic parts are drawn from the sliced print files, line by line. The gyroid infill shows through the thicker ends, and the hairline gaps between the printed lines make the plastic cloudy.
 
 ![Exploded view: cover, tube, board, base with its magnets, screws](docs/images/revb/exploded.jpg)
 
@@ -220,13 +218,13 @@ The board stays within 6 °C of the room, even with a fault holding the supply a
 
 ### Light
 
-Every light was traced on its own through the sliced plastic, with the outside as printed and sanded matte. Sanding roughly halves the unevenness and costs under 7 % of the brightness: separate dots become a soft glow, still brighter at each light. The same study gives a brightness for each light that evens it out a little more.
+Every light was traced on its own through the sliced plastic, with the outside as printed and sanded matte. Sanding cuts the unevenness by a third to a half and costs under 10 % of the brightness: separate dots become a soft glow, still brighter at each light. The same study gives a brightness for each light that evens it out a little more.
 
 ![Unevenness of the glow, front, top and back](docs/images/revb/sim-light-evenness.png)
 
 ![Brightness along the case](docs/images/revb/sim-light-profile.png)
 
-About 92 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights then run at about 29 % on average. How cloudy a print comes out and how matte sanding leaves it are guesses here, so use this to compare designs, not to predict a print.
+About 93 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights then run at about 47 % on average. How cloudy a print comes out and how matte sanding leaves it are guesses here, so use this to compare designs, not to predict a print.
 
 <details><summary>Raw light map: front, top and back</summary>
 
@@ -236,7 +234,7 @@ About 92 % of each light's glow lands within 8 mm of it, so patterns along the c
 
 ## Case
 
-- **Two thin clear PETG shells**, lofted in SolidCraft through 15 cross-sections: slim along the tube, fuller over the clips and the USB port. Both print the way they stand, without supports, in 33 g and 1 h 8 min on a Prusa CORE One. The solid box before it took 71 g and 2 h 28 min. Expect cloudy plastic, not glass: light scatters at every printed line.
+- **Two thin clear PETG shells**, lofted in SolidCraft through 15 cross-sections: slim along the tube, fuller over the clips and the USB port. Both print the way they stand, without supports, in 27 g and 1 h 4 min on a Prusa CORE One. Settings: 0.2 mm layers, 15 % gyroid infill, 2 walls, 4 top and 3 bottom layers, generic PETG. The solid box before it took 71 g and 2 h 28 min. Expect cloudy plastic, not glass: light scatters at every printed line.
 - **Sanding:** rub the outside of both parts matte with wet 240, then 400 grit paper before assembly, and rinse and dry them. This spreads the lights. Keep to the outside.
 - **Assembly:** the board lies in the base and the cover drops straight down over the tube. Four M3 × 10 socket head screws go in from below, their heads sunk 0.4 mm inside the base. They pass through the board and cut their own thread 6.6 mm into the cover, so the top has no screw holes. No nuts.
 - **Opening it:** unplug, wait 5 seconds, then undo the four screws. Outside its box the powered board is for bench testing by someone qualified only.
@@ -261,19 +259,19 @@ High voltage is off after every reset. To turn it on, write 1 to register `0x03`
 
 ## Cost
 
-Quoted by JLCPCB on 2026-12-23 from the files `pcb/revb/export.sh` makes: black boards, lead-free finish, both fuse clips soldered by hand. Shipping, tax, tubes, cases and screws are extra.
+Quoted by JLCPCB on 2026-12-23 for **10 boards**, from the files `pcb/revb/export.sh` makes: black, leaded solder finish, Economic assembly. Shipping, tax, tubes, cases and screws are extra.
 
-| | 5 boards | 10 boards |
+| | Fully assembled | You solder the two tube clips |
 |---|---|---|
-| Bare boards | $7.00 | $8.90 |
-| Parts | $14.10 | $24.64 |
-| Loading fees (8 part types) | $24.72 | $24.72 |
-| Setup, stencil and soldering | $16.24 | $18.62 |
-| **Total, Economic assembly** | **$62.06, $12.41 each** | **$76.88, $7.69 each** |
+| Bare boards | $7.60 | $7.60 |
+| Parts | $20.54 | $18.96 |
+| Loading fees (8 part types at $3.09) | $24.72 | $24.72 |
+| Setup, stencil and soldering | $19.64 | $15.34 |
+| **Total** | **$72.50, $7.25 each** | **$66.62, $6.66 each** |
 
-Assembly takes 2 to 3 days after 3 days for the boards. Black costs nothing extra. For 100 boards there is no quote; part prices suggest $3 to $5 each.
+Delivered to Germany by DHL with duties and tax prepaid, the second version comes to $125.38. The slowest shipping brings that to $100.77. The clips (LS-601, C182321) then have to be bought separately.
 
-The quote was made just before the case nuts were dropped from the design, with the nuts left out of the order. The parts and board size are the same, with four plain screw holes where the nuts were, but the new files have not been quoted again.
+About $38 of each order is fixed, whatever the number of boards, so larger batches cost much less each. Five fully assembled boards were quoted at $12.41 each with an earlier version of the files. For 100 there is no quote; part prices suggest $3 to $5 each. Ways to cut this further are in the [design plan](docs/rev-b-plan.md#cheaper-or-better-next-time).
 
 ## Before you build one
 

@@ -9685,7 +9685,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C160390"
+		(property "LCSC" "C7430453"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)
@@ -18166,7 +18166,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C160390"
+		(property "LCSC" "C7430453"
 			(at 0 0 0)
 			(layer "F.SilkS")
 			(hide yes)

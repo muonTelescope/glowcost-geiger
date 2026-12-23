@@ -72,7 +72,7 @@ f, a = fig(w=8, h=3.6); G = [("As printed", [sp(p) for p in J["unsanded"]["equal
 for i, (l, y, c) in enumerate(G):
     x = np.arange(3) + (i - 1) * .26; a.bar(x, y, .24, color=c, label=l)
     for u, v in zip(x, y): a.annotate(f"{v:.2f}", (u, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
-print("spread", [(g[0], [round(float(v), 2) for v in g[1]]) for g in G]); a.set_xticks(range(3), [v.capitalize() for v in V]); a.grid(axis="x", visible=False); a.set(title="Unevenness along the case (lower is better)", ylabel="spread / average", ylim=(0, 1.4)); a.legend(loc="upper right", ncol=1, fontsize=9, bbox_to_anchor=(1.0, 1.02)); a.set_xlim(-.5, 2.5); save(f, "light-evenness")
+print("spread", [(g[0], [round(float(v), 2) for v in g[1]]) for g in G]); a.set_xticks(range(3), [v.capitalize() for v in V]); a.grid(axis="x", visible=False); a.set(title="Unevenness along the case (lower is better)", ylabel="spread / average", ylim=(0, 1.65)); a.legend(loc="upper right", ncol=1, fontsize=9, bbox_to_anchor=(1.0, 1.02)); a.set_xlim(-.5, 2.5); save(f, "light-evenness")
 
 # how many ion pairs start a count
 from matplotlib.colors import LinearSegmentedColormap, LogNorm

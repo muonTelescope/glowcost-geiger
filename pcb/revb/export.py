@@ -13,6 +13,7 @@ def place(f, p):
         fn = {n: ("1" if v.upper() in ("K", "C", "CATHODE", "-") else "2" if v.upper() in ("A", "ANODE", "+") else None) for n, v in pins.items()}
         if None not in fn.values() and len(fn) == 2: e = [(fn[n], x, y) for n, x, y in e]
         else: return *xy(f.GetPosition()), f.GetOrientationDegrees(), None
+    if p["lcsc"] == "C7430453": e = [({"1": "4", "2": "3", "3": "2", "4": "1"}.get(n, n), x, y) for n, x, y in e]      # its drawing counts the pins from the other end; matched to the JST part by shape
     if fp.startswith("JST"): e = [(n if n in ("1", "2", "3", "4") else "MP", x, y) for n, x, y in e]
     names = {m[0] for m in mine} & {q[0] for q in e}
     if len(names) < 2 or fp.startswith("USB"): names = None; mine = [("", x, y) for _, x, y in mine]; e = [("", x, y) for _, x, y in e]
