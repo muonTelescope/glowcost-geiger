@@ -1,0 +1,66 @@
+#ifndef CHIP_H
+#define CHIP_H
+#include <stdint.h>
+/* CH32X035 registers, from the reference manual V2.0. No vendor code. */
+#define R32(a) (*(volatile uint32_t *)(a))
+#define R16(a) (*(volatile uint16_t *)(a))
+#define R8(a)  (*(volatile uint8_t *)(a))
+#define RCC_CFGR0    R32(0x40021004)
+#define RCC_AHBPCENR R32(0x40021014)
+#define RCC_APB2PCENR R32(0x40021018)
+#define RCC_APB1PCENR R32(0x4002101C)
+#define RCC_RSTSCKR  R32(0x40021024)
+#define FLASH_ACTLR  R32(0x40022000)
+#define FLASH_KEYR   R32(0x40022004)
+#define FLASH_STATR  R32(0x4002200C)
+#define FLASH_CTLR   R32(0x40022010)
+#define FLASH_ADDR   R32(0x40022014)
+#define FLASH_MODEKEYR R32(0x40022024)
+#define AFIO_PCFR1   R32(0x40010004)
+#define AFIO_CTLR    R32(0x40010018)
+#define GPIO(p, r)   R32(0x40010800 + 0x400 * (p) + (r))
+enum { PA, PB, PC };
+enum { CFGLR = 0x00, CFGHR = 0x04, INDR = 0x08, OUTDR = 0x0C, BSHR = 0x10, BCR = 0x14, CFGXR = 0x1C, BSXR = 0x20 };
+#define TIM2(r)      R16(0x40000000 + (r))
+#define TIM2_CH4CVR  R32(0x40000040)
+#define TIM3(r)      R16(0x40000400 + (r))
+#define TIM3_CH1CVR  R32(0x40000434)
+enum { T_CTLR1 = 0x00, T_DMAINTENR = 0x0C, T_INTFR = 0x10, T_SWEVGR = 0x14, T_CHCTLR1 = 0x18, T_CHCTLR2 = 0x1C, T_CCER = 0x20, T_CNT = 0x24, T_PSC = 0x28, T_ATRLR = 0x2C, T_BDTR = 0x44 };
+#define ADC_STATR    R32(0x40012400)
+#define ADC_CTLR2    R32(0x40012408)
+#define ADC_SAMPTR1  R32(0x4001240C)
+#define ADC_SAMPTR2  R32(0x40012410)
+#define ADC_RSQR1    R32(0x4001242C)
+#define ADC_RSQR3    R32(0x40012434)
+#define ADC_RDATAR   R32(0x4001244C)
+#define ADC_CTLR3    R32(0x40012450)
+#define I2C_CTLR1    R16(0x40005400)
+#define I2C_CTLR2    R16(0x40005404)
+#define I2C_OADDR1   R16(0x40005408)
+#define I2C_DATAR    R16(0x40005410)
+#define I2C_STAR1    R16(0x40005414)
+#define I2C_STAR2    R16(0x40005418)
+#define IWDG_CTLR    R32(0x40003000)
+#define IWDG_PSCR    R32(0x40003004)
+#define IWDG_RLDR    R32(0x40003008)
+#define IWDG_STATR   R32(0x4000300C)
+#define STK_CTLR     R32(0xE000F000)
+#define STK_SR       R32(0xE000F004)
+#define STK_CNTL     R32(0xE000F008)
+#define STK_CNTH     R32(0xE000F00C)
+#define STK_CMPLR    R32(0xE000F010)
+#define STK_CMPHR    R32(0xE000F014)
+#define PFIC_IENR(n) R32(0xE000E100 + 4 * (n))
+#define IRQ_ON(n)    (PFIC_IENR((n) >> 5) = 1u << ((n) & 31))
+enum { IRQ_SYSTICK = 12, IRQ_I2C_EV = 30, IRQ_I2C_ER = 31, IRQ_USBFS = 45, IRQ_TIM3 = 54 };
+#define USB8(o)      R8(0x40023400 + (o))
+#define USB_RX_LEN   R16(0x40023408)
+#define USB_DMA(n)   R32(0x40023410 + 4 * (n))
+#define USB_TX_LEN(n) R16(0x40023420 + 4 * (n))
+#define USB_CTRL(n)  R16(0x40023422 + 4 * (n))
+enum { U_BASE = 0, U_UDEV = 1, U_INT_EN = 2, U_ADDR = 3, U_MIS = 5, U_FG = 6, U_ST = 7, U_MOD41 = 0x0C, U_MOD23 = 0x0D, U_MOD567 = 0x0E };
+#define UID(n)       R32(0x1FFFF7E8 + 4 * (n))
+#define ISR(name)    void __attribute__((interrupt("machine"))) name(void)
+static inline uint32_t irq_off(void) { uint32_t s; __asm__ volatile("csrrci %0, mstatus, 8" : "=r"(s)); return s & 8; }
+static inline void irq_restore(uint32_t s) { __asm__ volatile("csrs mstatus, %0" :: "r"(s)); }
+#endif

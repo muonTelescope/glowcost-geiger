@@ -1,0 +1,40 @@
+#ifndef LOGIC_H
+#define LOGIC_H
+#include <stdint.h>
+#include <stdbool.h>
+#include "regs.h"
+/* Everything that does not touch the chip, so it also builds and runs on a PC (test/logic_test.c). */
+#define ON_MAX 960          /* 20 us; the simulations showed some boards give less beyond it */
+#define ON_START 96         /* 2 us */
+#define KP 92                /* 3.6 timer counts per volt, x256 per 0.1 V */
+#define KI 6                 /* 0.23 counts per volt every 5 ms */
+#define DV_DEFAULT 4000
+#define DV_MIN 3000
+#define DV_MAX 4200
+#define DV_TRIP 4300        /* stop above 430 V; the limiter diode starts at 448 V */
+#define DV_BAND 80          /* +-8 V counts as ready */
+#define DEAD_US 100         /* edges closer than this belong to one pulse; the tube itself needs about 190 us */
+
+struct hv { bool on, ovp; uint8_t fault; uint16_t target, dv, vdd, ontime, sp; int32_t acc; uint16_t t_sense, t_low, t_adc, t_high; };
+struct cfg { uint32_t magic; uint8_t addr; int8_t cal; uint16_t sum; };
+#define CFG_MAGIC 0x47474231u
+
+void hv_init(struct hv *h);
+void hv_request(struct hv *h, bool on);
+bool hv_ready(const struct hv *h);
+/* sums of the same number n of 12-bit readings of the divider and of the chip's own 1.2 V reference; call every 5 ms. Sets h->ontime. */
+void hv_step(struct hv *h, uint32_t sense, uint32_t ref, unsigned n, int cal);
+
+struct counter { volatile uint32_t total; uint32_t seen; uint16_t last_us; uint32_t last_ms; bool any; uint16_t cps, cpm; uint16_t ring[60]; uint8_t at; uint32_t sum; };
+bool pulse_edge(struct counter *c, uint16_t us, uint32_t ms);
+void second_tick(struct counter *c);
+
+struct state { struct hv hv; struct counter n; uint32_t uptime; uint8_t tube, mode, bright, addr; int8_t cal; uint8_t led[LEDS]; bool usb, wdt, clear, save; uint8_t target_lo; };
+void state_init(struct state *s);
+void snapshot(const struct state *s, uint8_t *out);     /* REG_LEN bytes */
+void reg_write(struct state *s, uint8_t reg, uint8_t v);
+uint8_t light_us(uint8_t v, uint8_t bright);            /* on-time inside a 200 us slot */
+uint16_t cfg_sum(const struct cfg *c);
+bool cfg_ok(const struct cfg *c);
+bool addr_ok(uint8_t a);
+#endif

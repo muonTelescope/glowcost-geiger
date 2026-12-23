@@ -1,0 +1,4 @@
+(footprint "LS-601" (version 20241229) (generator "revb") (layer "F.Cu") (descr "6.35 mm fuse clip, two pins 7.0 mm apart in line with the tube, 0.5 x 1.4 mm. Slots leave room for the +/-0.5 mm of the drawing. C182321") (attr through_hole)
+ (property "Reference" "REF**" (at 0 -5.5 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15)))) (property "Value" "LS-601" (at 0 5.5 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+ (pad "1" thru_hole oval (at -3.5 0) (size 2.2 3) (drill oval 1.1 1.9) (layers "*.Cu" "*.Mask"))(pad "1" thru_hole oval (at 3.5 0) (size 2.2 3) (drill oval 1.1 1.9) (layers "*.Cu" "*.Mask"))
+ (fp_rect (start -3.75 -4.05) (end 3.75 4.05) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))(fp_rect (start -4.85 -4.3) (end 4.85 4.3) (stroke (width 0.1) (type solid)) (fill no) (layer "F.CrtYd")))

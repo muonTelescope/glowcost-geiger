@@ -31,3 +31,7 @@ manufacturing/*
 *.gbr
 *.drl
 *.gbrjob
+
+# sliced files are printer-specific (cad/revb/slice.sh makes them); full-size renders are kept as JPEG in docs/images/revb
+*.gcode
+cad/revb/renders/

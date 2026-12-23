@@ -1,0 +1,32 @@
+RESULT [0] gamma 0.6617 n=1000000 hits=679 area_cm2=0.02118 err=0.00081 overlaps=0
+RESULT [0 74] gamma 0.6617 n=1000000 hits=731 area_cm2=0.02281 err=0.00084 overlaps=0
+RESULT [0] gamma 0.6617 n=1000000 hits=678 area_cm2=0.02115 err=0.00081 overlaps=0
+RESULT [0] gamma 0.6617 n=1000000 hits=676 area_cm2=0.02109 err=0.00081 overlaps=0
+RESULT [0 74] gamma 0.6617 n=1000000 hits=716 area_cm2=0.02234 err=0.00083 overlaps=0
+RESULT [0] gamma 0.6617 n=1000000 hits=665 area_cm2=0.02075 err=0.00080 overlaps=0
+RESULT [0 70 0.000448] gamma 0.6617 n=1000000 hits=726 area_cm2=0.02265 err=0.00084 overlaps=0
+RESULT [2] gamma 0.6617 n=1000000 hits=848 area_cm2=0.02646 err=0.00091 overlaps=0
+RESULT [0] gamma 1.25 n=1000000 hits=904 area_cm2=0.02820 err=0.00094 overlaps=0
+RESULT [0.8] e- 0.5 n=40000 hits=609 area_cm2=0.47502 err=0.01925 overlaps=0
+RESULT [0] gamma 1.25 n=1000000 hits=792 area_cm2=0.02471 err=0.00088 overlaps=0
+RESULT [0] e- 2.0 n=40000 hits=7207 area_cm2=5.62146 err=0.06622 overlaps=0
+RESULT [0] e- 1.2 n=40000 hits=6987 area_cm2=5.44986 err=0.06520 overlaps=0
+RESULT [0] e- 0.8 n=40000 hits=6644 area_cm2=5.18232 err=0.06358 overlaps=0
+RESULT [0] e- 0.5 n=40000 hits=5833 area_cm2=4.54974 err=0.05957 overlaps=0
+RESULT [0.8] e- 0.8 n=40000 hits=5149 area_cm2=4.01622 err=0.05597 overlaps=0
+RESULT [1.2] e- 0.5 n=40000 hits=1 area_cm2=0.00078 err=0.00078 overlaps=0
+RESULT [1.6] e- 0.5 n=40000 hits=0 area_cm2=0.00000 err=0.00000 overlaps=0
+RESULT [1.2] e- 0.8 n=40000 hits=3332 area_cm2=2.59896 err=0.04502 overlaps=0
+RESULT [0.8] e- 1.2 n=40000 hits=6935 area_cm2=5.40930 err=0.06496 overlaps=0
+RESULT [1.2] e- 1.2 n=40000 hits=6228 area_cm2=4.85784 err=0.06156 overlaps=0
+RESULT [0.8] e- 2.0 n=40000 hits=7499 area_cm2=5.84922 err=0.06755 overlaps=0
+RESULT [1.2] e- 2.0 n=40000 hits=7587 area_cm2=5.91786 err=0.06794 overlaps=0
+RESULT [1.6] e- 0.8 n=40000 hits=1460 area_cm2=1.13880 err=0.02980 overlaps=0
+RESULT [2.4] e- 0.5 n=40000 hits=0 area_cm2=0.00000 err=0.00000 overlaps=0
+RESULT [1.6] e- 1.2 n=40000 hits=5384 area_cm2=4.19952 err=0.05723 overlaps=0
+RESULT [0] mu- 4000 n=40000 hits=7726 area_cm2=6.02628 err=0.06856 overlaps=0
+RESULT [2.4] e- 0.8 n=40000 hits=20 area_cm2=0.01560 err=0.00349 overlaps=0
+RESULT [1.6] e- 2.0 n=40000 hits=7475 area_cm2=5.83050 err=0.06744 overlaps=0
+RESULT [2.4] e- 1.2 n=40000 hits=3123 area_cm2=2.43594 err=0.04359 overlaps=0
+RESULT [2] mu- 4000 n=40000 hits=7865 area_cm2=6.13470 err=0.06917 overlaps=0
+RESULT [2.4] e- 2.0 n=40000 hits=7111 area_cm2=5.54658 err=0.06577 overlaps=0

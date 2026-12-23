@@ -1,0 +1,4 @@
+(version 1)
+# Bare pads at 200 V or more against low voltage: 1.5 mm (IPC-2221 A6). Mask-covered copper follows the net classes: 0.8 mm, or 0.4 mm up to 150 V (B4).
+(rule "bare 400 V pad to low voltage" (condition "A.Type == 'Pad' && A.NetClass == 'HV' && B.NetClass != 'HV' && B.NetClass != 'HV1'") (constraint clearance (min 1.49mm)))
+(rule "high voltage stays on top" (layer "B.Cu") (condition "A.NetClass == 'HV' || A.NetClass == 'HV1'") (constraint disallow track via))

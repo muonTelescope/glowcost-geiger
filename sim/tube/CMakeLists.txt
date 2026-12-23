@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(geiger CXX)
+find_package(Geant4 REQUIRED gdml)
+include(${Geant4_USE_FILE})
+add_executable(geiger geiger.cc)
+target_link_libraries(geiger ${Geant4_LIBRARIES})

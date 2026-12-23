@@ -1,0 +1,58 @@
+# Firmware for board 0v1 (CH32X035F8U6)
+
+Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It has only run in an emulator so far, never on a real chip.
+
+```
+make            # builds build/geiger.bin (needs riscv64-elf-gcc, from Homebrew)
+make test       # logic tests on the computer, then the real binary in the emulator
+```
+
+## Loading it
+
+USB: bridge the BOOT link while plugging in, then load `build/geiger.bin` with WCHISPTool or `wchisp`. Debug port: a WCH-LinkE on the TC2030 pads or the pads underneath, during the first 200 ms after power-up. After that the two debug pins become I²C. None of this has been tried yet.
+
+## Behaviour
+
+- **High voltage is off after every reset.** Writing 1 to `CTRL` turns it on; 400 V takes about 1 second.
+- The loop runs every 5 ms, never drives the switch longer than 20 µs, and corrects for the 3.3 V rail with the chip's 1.2 V reference.
+- It switches off and stays off until `CTRL` is written 0 if the voltage passes 450 V (or 430 V for 50 ms), the sense connection is open, full drive cannot reach the target within 1 second, or the ADC stops.
+- A watchdog resets the chip if the loop stops, which also turns the voltage off.
+- Pulses closer than 100 µs count as one.
+
+## Registers
+
+I²C address `0x2F`, plus 1 and 2 for the links underneath, or the stored address. Write the register number, then read or write; the number moves on by itself. Multi-byte values are low byte first and are frozen at the start of each read.
+
+| Reg | Name | | Meaning |
+|---|---|---|---|
+| 0x00 | ID | R | 0x47 |
+| 0x01 | FW | R | 0x10 |
+| 0x02 | STATUS | R | 1 voltage on, 2 over-voltage, 4 ready, 8 failed, 16 USB open, 32 last reset was the watchdog |
+| 0x03 | CTRL | RW | 1 = high voltage on |
+| 0x04 | COUNT | R | total pulses, 32 bit |
+| 0x08 | CPS | R | pulses in the last second, 16 bit |
+| 0x0A | HV | R | tube voltage in 0.1 V, 16 bit |
+| 0x0C | ONTIME | R | switch on-time in 1/48 µs, 16 bit |
+| 0x0E | TARGET | RW | target in 0.1 V, 3000 to 4200, 16 bit; takes effect on the high byte |
+| 0x10 | TUBE | R | tube type |
+| 0x11 | CMD | W | 0xA5 clears the count, 0x5A stores address and calibration |
+| 0x12 | VDD | R | 3.3 V rail in mV, 16 bit |
+| 0x14 | CPM | R | pulses in the last minute, 16 bit |
+| 0x16 | UPTIME | R | seconds, 32 bit |
+| 0x1A | ADDR | RW | own address, 0 = use the links; used from the next reset once stored |
+| 0x1B | CAL | RW | voltage correction in 0.1 %, −50 to 50 |
+| 0x1C | LEDMODE | RW | 0 lights as written, 1 flash on each pulse |
+| 0x1D | BRIGHT | RW | overall brightness |
+| 0x1E | FAULT | R | 1 no sense signal, 2 voltage too low, 3 ADC |
+| 0x20 to 0x49 | LED | RW | brightness of lights 1 to 42 |
+
+## USB
+
+A serial port. It prints one line a second (`s=5 count=1081 cps=333 cpm=1081 hv=400.1 status=0x15 fault=0`) and takes these commands: `hv 1`, `hv 0`, `clear`, `all N`, `led N V`, `r REG N`, `w REG V ...`, `save`.
+
+The USB ID 1209:0001 is for private testing only. Get a real one before giving boards to anyone.
+
+## What the tests cover
+
+`test/logic_test.c` runs the control loop against a model of the supply, from the weakest to the strongest board in the tolerance simulation: start-up, jumps in tube current, faults, pulse counting, and random register and command input.
+`test/emu.c` runs the actual binary on a model of the chip: clocks, pins, I²C, USB, flash, watchdog and every light. The model was written from the same manual as the firmware, so a misreading of the manual would pass both. Bring the first board up with the clip empty and a high-impedance probe.
