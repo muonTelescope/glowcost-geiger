@@ -232,13 +232,13 @@ The board stays within 6 °C of the room, even with a fault holding the supply a
 
 ### Light
 
-Every light was traced on its own through the sliced plastic. The lights show as separate dots with a soft glow round them, not as one even band. The same study gives a brightness for each light that evens the glow out a little.
+Every light was traced on its own through the sliced plastic, with the outside as printed and sanded matte. Sanding roughly halves the unevenness and costs under 7 % of the brightness: separate dots become a soft glow, still brighter at each light. The same study gives a brightness for each light that evens it out a little more.
 
 ![Unevenness of the glow, front, top and back](docs/images/revb/sim-light-evenness.png)
 
 ![Brightness along the case](docs/images/revb/sim-light-profile.png)
 
-About 96 % of each light's glow lands within 8 mm of it, so patterns along the case stay sharp. Tuning costs brightness: lights then run at about 25 % on average. How cloudy a real print comes out is a guess here, so use this to compare designs, not to predict a print.
+About 92 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights then run at about 29 % on average. How cloudy a print comes out and how matte sanding leaves it are guesses here, so use this to compare designs, not to predict a print.
 
 <details><summary>Raw light map: front, top and back</summary>
 
@@ -249,6 +249,7 @@ About 96 % of each light's glow lands within 8 mm of it, so patterns along the c
 ## Case
 
 - **Two thin clear PETG shells**, lofted in SolidCraft through 15 cross-sections: slim along the tube, fuller over the clips and the USB port. Both print the way they stand, without supports, in 33 g and 1 h 8 min on a Prusa CORE One. The solid box before it took 71 g and 2 h 28 min. Expect cloudy plastic, not glass: light scatters at every printed line.
+- **Sanding:** rub the outside of both parts matte with wet 240, then 400 grit paper before assembly, and rinse and dry them. This spreads the lights. Keep to the outside.
 - **Assembly:** the board lies in the base and the cover drops straight down over the tube. Four M3 × 10 socket head screws go in from below, their heads sunk 0.4 mm inside the base. They pass through the board and cut their own thread 6.6 mm into the cover, so the top has no screw holes. No nuts.
 - **Opening it:** unplug, wait 5 seconds, then undo the four screws. Outside its box the powered board is for bench testing by someone qualified only.
 - **Hanging it:** two keyholes in the base, 50 mm apart, fit screws with heads up to 7 mm across and 2.5 mm thick. The slots run four ways, so the case hangs along or upright.

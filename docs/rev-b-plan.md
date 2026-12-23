@@ -27,7 +27,7 @@ Checked with KiCad 10.0.6 on commit `24b9fe6`:
 | 400 V supply | Boost plus two multiplier stages, 134 V at the switch: 5 diodes, 5 X7R capacitors, MMBTA42 |
 | Overvoltage | One SMAJ400A diode on the output (about $0.06), no separate comparator. Simulation showed 694 V without it, 495 V with it |
 | Extras | 42 red 0603 lights (C2286), each controlled by itself on 7 pins, set by Muon3 over I²C. Two vertical I²C connectors on the long edge for daisy-chaining (C160390). USB-C at the minus end of the same edge. Buffered pulse pad |
-| Case | A smooth lofted shell, 128.6 × 37.6 × 22.3 mm, two clear PETG prints with walls of about 2 mm, 100 % infill. The cover drops straight over the tube, closes both clips and clamps the board onto the base at four points. Four M3 × 10 screws go in from below, heads sunk in the base, through 3.5 mm holes in the board, and cut their own thread 6.6 mm into the cover; no nuts, and no holes in the top. The top is open over the tube's metal shell. Two four-way keyholes, 50 mm apart. Eight closed pockets for optional 5 × 3 mm magnets, put in at a print pause (`case-print-magnets.3mf`). 33 g and 1 h 8 min for both in PrusaSlicer (Prusa CORE One, 0.20 mm SPEED profile); the solid box before it was 71 g and 2 h 28 min |
+| Case | A smooth lofted shell, 128.6 × 37.6 × 22.3 mm, two clear PETG prints with walls of about 2 mm, 100 % infill. The cover drops straight over the tube, closes both clips and clamps the board onto the base at four points. Four M3 × 10 screws go in from below, heads sunk in the base, through 3.5 mm holes in the board, and cut their own thread 6.6 mm into the cover; no nuts, and no holes in the top. The top is open over the tube's metal shell. Two four-way keyholes, 50 mm apart. Eight closed pockets for optional 5 × 3 mm magnets, put in at a print pause (`case-print-magnets.3mf`). The outside is sanded matte to spread the light. 33 g and 1 h 8 min for both in PrusaSlicer (Prusa CORE One, 0.20 mm SPEED profile); the solid box before it was 71 g and 2 h 28 min |
 | Muon3 | Logs counts, tube voltage and status once a minute, and sets the lights |
 
 ### Controller comparison
@@ -61,7 +61,7 @@ The parts sit in two strips beside the tube's axis: the 400 V supply on one side
 
 42 lights in a ring: 17 along each side at 4.95 mm, and two at each corner. Any single light can be set, one line driven at a time.
 
-Light was traced through the sliced plastic with Blender Cycles (`cad/revb/light.sh`). Spread is the variation in brightness along the case, front / top / back; lower is more even. The last three rows model cloudy plastic, with open gaps between the printed lines; the rows above them assumed nearly clear plastic, so the two groups do not compare. How cloudy a real print is has not been measured.
+Light was traced through the sliced plastic with Blender Cycles (`cad/revb/light.sh`). Spread is the variation in brightness along the case, front / top / back; lower is more even. The last four rows model cloudy plastic, with open gaps between the printed lines; the rows above them assumed nearly clear plastic, so the two groups do not compare. How cloudy a real print is, and how matte sanding leaves it, has not been measured.
 
 | Case and lights | Spread | Glow within 8 mm of its light |
 |---|---|---|
@@ -70,10 +70,11 @@ Light was traced through the sliced plastic with Blender Cycles (`cad/revb/light
 | Ring of 42, gem case, smooth, with the first clips | 0.25 / 0.36 / 0.32 | 81 % |
 | Ring of 42, one-piece gem cover and fuse clips with flush USB | 0.22 / 0.31 / 0.32 | 80 % |
 | Ring of 42, solid plain box | 0.86 / 1.48 / 0.78 | 98 % |
-| Ring of 42, thin lofted shell (chosen) | 0.96 / 1.18 / 0.99 | 96 % |
-| The same, brightness tuned per light | 0.81 / 1.09 / 0.89 | |
+| Ring of 42, thin lofted shell, as printed | 0.96 / 1.18 / 0.99 | 96 % |
+| Ring of 42, thin lofted shell, sanded matte (chosen) | 0.49 / 0.56 / 0.64 | 92 % |
+| The same, brightness tuned per light | 0.41 / 0.49 / 0.56 | |
 
-The thin shell is about twice as bright at the sides as the solid box (0.46 against 0.22), and about as uneven: the lights show as separate dots under a soft glow, not as one band. Tuning dims most lights to match the weakest spots, to 25 % on average. Bright spots right at the lights stay 11 to 14 times the average. Quick runs (48 samples) read higher because of their own noise, so they only compare with each other: there, textured skin was no evener than smooth on the gem case (0.45 / 0.42 / 0.40 against 0.43 / 0.43 / 0.45). A ring of 54, which would have wanted 4 layers, was about 30 % brighter but no more even.
+The thin shell is about twice as bright at the sides as the solid box (0.46 against 0.22), and as printed about as uneven. Sanding the outside matte halves the unevenness and costs under 7 % of the brightness: the dots blend into a glow, brighter at each light. Tuning dims most lights to match the weakest spots, to 29 % on average. Bright spots right at the lights stay 7 to 11 times the average. Quick runs (48 samples) read higher because of their own noise, so they only compare with each other: there, textured skin was no evener than smooth on the gem case (0.45 / 0.42 / 0.40 against 0.43 / 0.43 / 0.45). A ring of 54, which would have wanted 4 layers, was about 30 % brighter but no more even.
 
 ### Other ways to mount the tube
 
