@@ -1,0 +1,5 @@
+magnet field: middle of the 1.1 mm gap 611 mT; strongest anywhere on the tube's axis 3.17 mT; at the inductor 0.07 mT; outside the case, 10 mm from the end magnet 3.6 mT
+electric field: at the anode 283 V/mm (cylinder formula; grid 270); highest in the air above the board 252 V/mm; between the 400 V pads and the shell about 136 V/mm; air breaks down near 3000 V/mm
+heat, muon3: 27 mW, hottest 1.5 K above the room at x -6 y 12, average 0.8 K; energy check 1.000
+heat, usb: 91 mW, hottest 4.8 K above the room at x -20 y 13, average 2.8 K; energy check 1.000
+heat, fault: 88 mW, hottest 4.9 K above the room at x 2 y -8, average 2.7 K; energy check 1.000

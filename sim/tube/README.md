@@ -44,3 +44,15 @@ Beta particles still counted behind a PETG wall, compared with a bare tube:
 | 2.4 mm | 0 % | 0 % | 45 % | 99 % |
 
 So the cradle has open slots over the shell. A 2 mm wall leaves muons unaffected and raises the Cs-137 count by about 25 %, because the plastic adds electrons.
+
+## Tracks and ionisation (`tracks.sh`)
+
+`./tracks.sh > tracks.json` keeps every step of the counted events: 2 million Cs-137 gammas, 8,000 betas of 1.2 MeV and 8,000 muons of 4 GeV, about a minute on chimera. The renders `ionize` and `ionpairs` draw them.
+
+| | Counts | Median energy left in the gas | Median ion pairs (36 eV each) | Ionising particle born in |
+|---|---|---|---|---|
+| Cs-137 gamma | 1,385 | 346 eV | 10 | shell 77 %, anode 16 %, the rest seals, glass, air, gas |
+| 1.2 MeV beta | 1,366 | 196 eV | 5 | the beam itself |
+| 4 GeV muon | 1,556 | 197 eV | 5 | the beam itself |
+
+36 eV per pair is the textbook figure for neon. The admixtures in the gas could give somewhat more pairs. The avalanche at the rod is not simulated.

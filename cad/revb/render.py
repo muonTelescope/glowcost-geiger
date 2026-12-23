@@ -1,5 +1,5 @@
 # Cycles renders of the Rev B Geiger board (run on chimera through render.sh):
-#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom (studio light), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit)
+#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom, underside (studio light), ionize, ionpairs, magfield (simulation results), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit)
 # DIR: board.glb (kicad-cli, origin on the tube axis), beads.npz and beads_cut.npz (the sliced case, beads.py), t_*.stl (tube parts). Millimetres in, metres in Blender. x along the tube, + end at +x, 400 V side at -y, board underside at z = 0.
 import bpy, bmesh, json, math, os, sys, time
 T0 = time.time()
@@ -9,7 +9,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.ren
 for t in ("OPTIX", "CUDA", "METAL"):
     try: pr.compute_device_type = t; pr.get_devices(); [setattr(d, "use", True) for d in pr.devices]; sc.cycles.device = "GPU"; break
     except Exception as e: print(t, e)
-GLOW = VIEW.startswith("glow"); sc.cycles.max_bounces = 64; sc.cycles.transmission_bounces = 64; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+GLOW = VIEW.startswith("glow"); DIM = GLOW or VIEW in ("ionize", "ionpairs", "magfield"); sc.cycles.max_bounces = 64; sc.cycles.transmission_bounces = 64; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 def mat(n, c, r=.5, m=0., al=1., coat=0., trans=0., emit=0.):
     x = bpy.data.materials.new(n); x.use_nodes = True; b = x.node_tree.nodes["Principled BSDF"]
     for k, v in (("Base Color", (*c, 1)), ("Roughness", r), ("Metallic", m), ("Alpha", al), ("Coat Weight", coat), ("Transmission Weight", trans)): b.inputs[k].default_value = v
@@ -60,7 +60,7 @@ def board():
         cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.size = .5 * mm; cu.align_x = "CENTER"; o = bpy.data.objects.new("t", cu); o.location = (-5.4 * mm, (12.05 - .6 * i) * mm, (ZB + .805) * mm); sc.collection.objects.link(o); cu.materials.append(mat("mark2", (.45, .45, .45), .6)); new.append(o)
     c = (1., .035, .01); LED = json.load(open(DIR + "/leds.json"))
     for i, (x, y) in enumerate(LED):      # the 42 red lights; "glowlevels" sets each to its own brightness (a comet running round the case), the rest show them all alike
-        d = (26 - i) % len(LED); on = .008 + .992 * math.exp(-d / 5) if VIEW == "glowlevels" else (1. if GLOW else .4)
+        d = (26 - i) % len(LED); on = 0. if VIEW == "magfield" else .008 + .992 * math.exp(-d / 5) if VIEW == "glowlevels" else (1. if GLOW else .4)
         bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, (ZB + .45) * mm)); o = bpy.context.object; o.scale = (1.06 * mm, .82 * mm, .62 * mm); o.data.materials.append(mat("led", c, .3, 0, 1, 0, 0, (60 if GLOW else 5) * on)); new.append(o)
         l = bpy.data.lights.new("led", "POINT"); l.color = c; l.energy = (.03 if GLOW else .0006) * on; l.shadow_soft_size = .4 * mm; q = bpy.data.objects.new("led", l); q.location = (x * mm, y * mm, (ZB + 1.1) * mm); sc.collection.objects.link(q)
     return new
@@ -84,15 +84,47 @@ def magnets(dz=0):      # four 4 x 2 mm discs beside the screws
     for x in (-44.6, 44.6):
         for y in (-14.15, 14.15): bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=2 * mm, depth=2 * mm, location=(x * mm, y * mm, (ZB + 2.1 + dz) * mm), rotation=(math.pi / 2, 0, 0)); bpy.context.object.data.materials.append(NICKEL)
 def studio(c, s, floor):
-    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; b = w.node_tree.nodes["Background"]; b.inputs[0].default_value = (.80, .84, .90, 1); b.inputs[1].default_value = .035 if GLOW else .4; c = Vector(c) * mm
-    bpy.ops.mesh.primitive_plane_add(size=30 * s, location=(c.x, c.y, floor * mm)); bpy.context.object.data.materials.append(mat("floor", (.10, .10, .11) if GLOW else (.55, .56, .58), .35 if GLOW else .5))
+    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; b = w.node_tree.nodes["Background"]; b.inputs[0].default_value = (.80, .84, .90, 1); b.inputs[1].default_value = .035 if DIM else .4; c = Vector(c) * mm
+    bpy.ops.mesh.primitive_plane_add(size=30 * s, location=(c.x, c.y, floor * mm)); bpy.context.object.data.materials.append(mat("floor", (.10, .10, .11) if DIM else (.55, .56, .58), .35 if DIM else .5))
     for loc, e, z, col in (((-1.1, -1.3, 1.9), 42, 1.2, (1, .97, .92)), ((1.7, -.6, 1.1), 16, 1.6, (.9, .95, 1)), ((.2, 1.7, 1.2), 24, 1, (1, 1, 1))):
-        l = bpy.data.lights.new("a", "AREA"); l.energy = e * s * s * (.07 if GLOW else 1); l.size = z * s; l.color = col; o = bpy.data.objects.new("a", l); o.location = c + Vector(loc) * s; sc.collection.objects.link(o); o.rotation_euler = (c - o.location).to_track_quat("-Z", "Y").to_euler()
+        l = bpy.data.lights.new("a", "AREA"); l.energy = e * s * s * (.07 if GLOW else .16 if DIM else 1); l.size = z * s; l.color = col; o = bpy.data.objects.new("a", l); o.location = c + Vector(loc) * s; sc.collection.objects.link(o); o.rotation_euler = (c - o.location).to_track_quat("-Z", "Y").to_euler()
 def shoot(tgt, az, el, dist, lens=60, res=(2200, 1200), ortho=None):      # az 180 = from the 400 V side (-y), 270 = from the - end
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam; t = Vector(tgt) * mm; e, z = math.radians(el), math.radians(az); cam.location = t + Vector((math.cos(e) * math.sin(z), math.cos(e) * math.cos(z), math.sin(e))) * dist
     cam.rotation_euler = (t - cam.location).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = lens; cam.data.clip_start = .002
     if ortho: cam.data.type = "ORTHO"; cam.data.ortho_scale = ortho
     sc.render.resolution_x, sc.render.resolution_y = (int(v * SCALE) for v in res); sc.render.filepath = f"{OUT}/{VIEW}.png"; t1 = time.time(); bpy.ops.render.render(write_still=True); print("wrote", sc.render.filepath, f"scene {t1-T0:.0f} s, render {time.time()-t1:.0f} s, device {sc.cycles.device}")
+def lines(n, P, r, c, e):      # many glowing polylines in one curve object
+    cu = bpy.data.curves.new(n, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = r * mm; cu.bevel_resolution = 2
+    for p in P: s = cu.splines.new("POLY"); s.points.add(len(p) - 1); s.points.foreach_set("co", [v for q in p for v in (q[0] * mm, q[1] * mm, q[2] * mm, 1)])
+    o = bpy.data.objects.new(n, cu); sc.collection.objects.link(o); cu.materials.append(mat(n, c, .5, 0, 1, 0, 0, e)); return o
+def ionisation(picks):      # Geant4 steps of whole counted events (sim/tube/tracks.sh): paths, one dot per ion pair (36 eV each) along the steps that lost energy in the gas, and each freed electron's way in to the rod
+    import random; random.seed(3); T = json.load(open(DIR + "/tracks.json")); G = lambda a: (a[2], a[0], a[1] + ZT)      # Geant4 has the tube along z and the beam coming down y
+    paths, dots, drift = {}, [], []
+    for k, idx in picks:
+        for i in idx:
+            for t, p, *q in T[k]["events"][i]["steps"]:
+                a, b, e = q[:3], q[3:6], q[6]; paths.setdefault({"gamma": "gamma", "mu-": "muon"}.get(p, "electron"), []).append([G(a), G(b)])
+                n = int(e / 36) + (random.random() < e / 36 % 1)
+                for _ in range(n): f = random.random(); c = [u + (v - u) * f for u, v in zip(a, b)]; d = math.hypot(c[0], c[1]); dots.append(G(c)); drift.append([G(c), G([c[0] * .75 / d, c[1] * .75 / d, c[2]])])
+    one = VIEW == "ionize"
+    for k, r, c, e in (("gamma", .10, (.02, .25, 1.), 2.6), ("electron", .07, (1., .30, .01), 2.4), ("muon", .12, (.01, .8, .22), 2.0)):
+        if k in paths and one: lines(k, paths[k], r, c, e)
+    r = .26 if one else .10; bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2 if one else 1, radius=r); v0 = [tuple(v.co) for v in bm.verts]; bm.verts.index_update(); f0 = [[v.index for v in f.verts] for f in bm.faces]; bm.free(); n = len(v0)
+    me = bpy.data.meshes.new("pairs"); me.from_pydata([[(d[i] + v[i]) * mm for i in range(3)] for d in dots for v in v0], [], [[i + n * k for i in f] for k in range(len(dots)) for f in f0]); me.materials.append(mat("pair", (1., .85, .75), .5, 0, 1, 0, 0, 14)); o = bpy.data.objects.new("pairs", me); sc.collection.objects.link(o)
+    if one: lines("drift", drift, .035, (1., .08, .35), 2.2)
+    print("ion pairs", len(dots))
+def fieldlines():      # sim/revb/fields.py: lines from the north face of every magnet, coloured by strength; the file holds the + end, the - end is its mirror image
+    L = json.load(open(DIR + "/maglines.json")); K = [(1, (.10, .03, .55), 1.2), (3, (.02, .10, .9), 1.5), (10, (.0, .35, 1.), 1.5), (30, (.0, .75, .55), 1.3), (100, (.85, .75, .05), 1.4), (1e9, (1., .22, .02), 1.8)]      # up to mT, colour, glow
+    B_ = [[] for _ in K]
+    for l in L:
+        for s_ in (1, -1):
+            run, k0 = [], None
+            for x, y, z, b in l:
+                k = next(i for i, q in enumerate(K) if b * 1e3 <= q[0]); p = (s_ * x, y, z + ZB); run.append(p)
+                if k != k0 and k0 is not None: B_[k0].append(run); run = [p]
+                k0 = k
+            if len(run) > 1: B_[k0].append(run)
+    [lines(f"B{i}", [p for p in P if len(p) > 1], .055, K[i][1], K[i][2]) for i, P in enumerate(B_)]
 def cut(x):      # drop everything on the - side of x and close the cut faces
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     for o in [o for o in sc.objects if o.type in ("MESH", "CURVE")]:
@@ -103,16 +135,24 @@ def cut(x):      # drop everything on the - side of x and close the cut faces
         r = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-8, plane_co=(x * mm + 1e-6, 0, 0), plane_no=(1, 0, 0), clear_inner=True); e = [g for g in r["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
         if e: bmesh.ops.triangle_fill(bm, edges=e, use_beauty=True, use_dissolve=False, normal=(-1, 0, 0))
         me = bpy.data.meshes.new(o.name + " cut"); bm.to_mesh(me); [me.materials.append(s.material) for s in o.material_slots]; n = bpy.data.objects.new(o.name + " cut", me); sc.collection.objects.link(n); o.hide_render = True
-if VIEW == "exploded":
+if VIEW in ("ionize", "ionpairs"):
+    tube(); bpy.context.view_layer.update(); o = sc.objects["t_Shell"]; bm = bmesh.new(); bm.from_mesh(o.data); inv = o.matrix_world.inverted()      # open the front of the shell
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-9, plane_co=inv @ Vector((0, .0003, 0)), plane_no=inv.to_3x3() @ Vector((0, 1, 0)), clear_inner=True); bm.to_mesh(o.data); bm.free()
+    o.data.materials.clear(); o.data.materials.append(mat("inside", (.30, .30, .31), .55, 1)); ionisation((("gamma", [3]), ("beta", [0]), ("muon", [0])) if VIEW == "ionize" else tuple((k, range(60)) for k in ("gamma", "beta", "muon"))); studio((0, 0, 8), .14, -6)
+    shoot((0, 0, 9.5), 180, 14, .165, 60, (2200, 1000)) if VIEW == "ionize" else shoot((0, 0, 8.5), 180, 20, .19, 60, (2200, 700))
+elif VIEW == "magfield":
+    board(); clip(1); clip(-1); screws(bolts=False); magnets(); tube(); col = bpy.data.collections.new("one"); [col.objects.link(o) for o in list(sc.collection.all_objects)]; e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, 31.4 * mm, 0); sc.collection.objects.link(e)
+    fieldlines(); studio((30, 15, 4), .16, -4); shoot((36, 15.5, 4), 128, 34, .15, 60, (2200, 1300))
+elif VIEW == "exploded":
     board(); clip(1); clip(-1); tube(26); tray(-16); printed(48); screws(64); magnets(26); studio((0, 0, 26), .26, -22.4); shoot((0, 0, 28), 205, 20, .39, 60, (2200, 1500))
 else:
     board(); clip(1); clip(-1); screws(bolts=VIEW not in ("board", "open", "detail", "bottom"))
     if VIEW not in ("board", "detail", "bottom", "open"): magnets()
     if VIEW not in ("board", "detail", "bottom"): tube(gas=VIEW == "section")
-    if GLOW or VIEW in ("hero", "infill", "tiled"): printed(); tray()
+    if GLOW or VIEW in ("hero", "infill", "tiled", "underside"): printed(); tray()
     if VIEW == "hero": studio((0, 0, 5), .19, -4.2); shoot((-1, 0, 4), 216, 30, .235)
     if GLOW: studio((0, 0, 5), .19, -4.2)
-    if VIEW == "tiled":      # three cases side by side, the USB-C nose of each in the notch of the next
+    if VIEW == "tiled":      # three cases side by side; nothing stands proud of the long walls
         col = bpy.data.collections.new("one"); obs = list(sc.collection.all_objects); bpy.context.view_layer.update()
         for o in obs: col.objects.link(o)
         for dy in (-31.4, 31.4): e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, dy * mm, 0); sc.collection.objects.link(e)
@@ -123,10 +163,10 @@ else:
     if VIEW in ("glowtop", "glowlevels"): shoot((0, 0, 4), 0, 62, .245, 60, (2200, 900))
     if VIEW == "glowend": shoot((-34, 3, 4), 312, 24, .115, 60, (2000, 1300))
     if VIEW == "detail": studio((-6, 5, 1), .08, -1.4); shoot((-8, 6.5, 1), 0, 55, .115, 60, (2200, 1300))
-    if VIEW == "bottom":
+    if VIEW in ("bottom", "underside"):
         for o in list(sc.objects):
             if o.parent is None: o.matrix_world = Matrix.Rotation(math.pi, 4, "X") @ o.matrix_world
-        studio((0, 0, 0), .19, -14); shoot((0, 0, 0), 180, 66, .27, 60, (2200, 900))
+        studio((0, 0, 0), .19, -14 if VIEW == "bottom" else -18); shoot((0, 0, 0), 180, 66 if VIEW == "bottom" else 48, .27, 60, (2200, 900))
     if VIEW == "open": studio((0, 0, 5), .19, -2.3); shoot((0, 0, 4), 180, 38, .27)
     if VIEW == "board": studio((0, 0, 5), .19, -2.3); shoot((-2, 0, 1), 180, 62, .27, 60, (2200, 900))
     if VIEW == "section": cut(-12.2); printed(cut=True); studio((-11, 0, 7), .06, -1.4); shoot((-12.2, 0, 7.0), 270, 4, .2, 60, (1800, 1300), .031)

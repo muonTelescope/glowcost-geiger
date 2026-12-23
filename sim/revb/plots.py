@@ -73,3 +73,29 @@ for i, (l, y, c) in enumerate(G):
     x = np.arange(3) + (i - 1) * .26; a.bar(x, y, .24, color=c, label=l)
     for u, v in zip(x, y): a.annotate(f"{v:.2f}", (u, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
 print("spread", [(g[0], [round(float(v), 2) for v in g[1]]) for g in G]); a.set_xticks(range(3), [v.capitalize() for v in V]); a.grid(axis="x", visible=False); a.set(title="Unevenness along the case (lower is better)", ylabel="spread / average", ylim=(0, 1.05)); a.legend(loc="upper right", ncol=1, fontsize=9, bbox_to_anchor=(1.0, 1.02)); a.set_xlim(-.5, 3.3); save(f, "light-evenness")
+
+# how many ion pairs start a count
+from matplotlib.colors import LinearSegmentedColormap, LogNorm
+TR = json.load(open("tracks.json")); W_ION = 36.; f, a = fig(); bins = np.logspace(0, 3, 28)
+for (k, l), c in zip((("gamma", "Cs-137 gamma"), ("beta", "1.2 MeV beta"), ("muon", "4 GeV muon")), (B, O, A)):
+    n = np.array(TR[k]["ev"]) / W_ION; h, _ = np.histogram(np.clip(n, 1, 999), bins); a.stairs(100 * h / len(n), bins, color=c, lw=2, label=f"{l}: half of counts start with {np.median(n):.0f} pairs or fewer")
+a.set_xscale("log"); a.set(title="Ion pairs left in the gas by one count (Geant4)", xlabel="ion pairs", ylabel="% of counts", xlim=(1, 1000), ylim=(0, None)); a.set_xticks([1, 10, 100, 1000], ["1", "10", "100", "1000"]); a.legend(loc="upper right", fontsize=9); save(f, "ion-pairs")
+
+# fields and heat
+Z = np.load("fields.npz"); BLUE = LinearSegmentedColormap.from_list("b", ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]); HEAT = LinearSegmentedColormap.from_list("o", ["#fff4ec", "#fbc3a0", "#f47230", "#b8410c", "#6b2203"])
+def bar(f, m, a, t, **k): c = f.colorbar(m, ax=a, shrink=.85, pad=.02, **k); c.set_label(t); c.outline.set_visible(False); return c
+f, a = fig(h=4.6); y, z = Z["mag_y"], Z["mag_z"]; m = a.pcolormesh(y, z, Z["mag_b"] * 1e3, norm=LogNorm(1, 1000), cmap=BLUE, rasterized=True); a.streamplot(y, z, Z["mag_by"], Z["mag_bz"], color=INK, linewidth=.6, arrowsize=.7, density=1.3); a.axvline(15.7, color=O, lw=1.5, ls=(0, (4, 3))); a.annotate("where two cases meet", (15.7, 10.2), xytext=(6, 0), textcoords="offset points", fontsize=9, va="center", bbox=dict(fc="white", ec="none", pad=1.5))
+for c in (14.15, 17.25): a.add_patch(plt.Rectangle((c - 1, .1), 2, 4, fc="none", ec=INK, lw=1.5))
+c = bar(f, m, a, "mT"); c.set_ticks([1, 10, 100, 1000], labels=["1", "10", "100", "1000"]); a.set_aspect("equal"); a.grid(False); a.set(title="Magnetic field of two facing magnets (cut through their middle)", xlabel="mm across the cases", ylabel="mm above the board", xlim=(5, 26), ylim=(-6, 11)); save(f, "magnet-field")
+f, a = fig(h=5.4); y, z = Z["el_y"], Z["el_z"]; m = a.pcolormesh(y, z, Z["el_e"].T, norm=LogNorm(1, 400), cmap=BLUE, rasterized=True); a.contour(y, z, Z["el_u"].T, levels=[50, 100, 150, 200, 250, 300, 350], colors=INK, linewidths=.5)
+a.add_patch(plt.Rectangle((-15.7, -1.6), 31.4, 1.6, fc="none", ec=MUTE, lw=1)); a.add_patch(plt.Circle((0, 6.9), 5.05, fc="none", ec=INK, lw=2)); a.add_patch(plt.Circle((0, 6.9), .75, fc=INK)); a.add_patch(plt.Rectangle((-8.5, 0), 2.5, .4, fc=O, ec="none"))
+for t, p, q in (("anode rod, 400 V", (0, 6.9), (6.5, 16)), ("tube shell, 0 V", (-3.6, 10.5), (-14, 16)), ("400 V pads", (-7.3, .3), (-14.8, 6)), ("board", (12, -.8), (11, -5.5))): a.annotate(t, p, xytext=q, fontsize=9, arrowprops=dict(arrowstyle="-", color=INK, lw=.8), bbox=dict(fc="white", ec="none", pad=1.5))
+c = bar(f, m, a, "V per mm"); c.set_ticks([1, 10, 100], labels=["1", "10", "100"]); a.set_aspect("equal"); a.grid(False); a.set(title="Electric field across the tube and board (air breaks down near 3000 V per mm)", xlabel="mm across the board (400 V side on the left)", ylabel="mm above the board", ylim=(-8.9, 18.9)); save(f, "electric-field")
+f, ax = plt.subplots(3, 1, figsize=(9, 7.6), sharex=True); top = max(Z["t_" + n].max() for n in ("muon3", "usb", "fault"))
+for a, n, t in zip(ax, ("muon3", "usb", "fault"), ("Powered by Muon3, lights off", "On USB, all lights full", "Fault: full drive into the limiter diode")): T = Z["t_" + n]; m = a.pcolormesh(Z["t_x"], Z["t_y"], T.T, cmap=HEAT, vmin=0, vmax=top, rasterized=True); a.set_aspect("equal"); a.grid(False); a.set(title=f"{t}: {T.max():.1f} °C above the room at the hottest spot", ylabel="mm"); i = np.unravel_index(T.argmax(), T.shape); a.plot(Z["t_x"][i[0]], Z["t_y"][i[1]], "+", color=INK, ms=9)
+ax[2].set_xlabel("mm along the board"); f.tight_layout(); c = f.colorbar(m, ax=ax, shrink=.7, pad=.02); c.set_label("°C above the room"); c.outline.set_visible(False); f.savefig(f"{OUT}/sim-heat.png", dpi=160, facecolor="white", bbox_inches="tight"); plt.close(f)
+
+# harmonics of the switching
+w = wave("cycle"); t = (w[0] - w[0][0]) * 1e-3; n = 4096; g = np.arange(n) / n * 50e-6; f, a = fig()
+for y, c, l in ((w[3], B, "switch voltage (V)"), (w[2] * 1e3, O, "inductor current (mA)")): h = 2 * np.abs(np.fft.rfft(np.interp(g, t, y))) / n; k = np.arange(1, 251); a.plot(k * .02, h[k], color=c, lw=1.6, label=l)
+a.set(title="Harmonics of the 20 kHz switching, up to 5 MHz", xlabel="MHz", ylabel="amplitude of each harmonic", xscale="log", yscale="log", xlim=(.02, 5)); a.set_xticks([.02, .1, 1, 5], ["0.02", "0.1", "1", "5"]); a.legend(); save(f, "harmonics")

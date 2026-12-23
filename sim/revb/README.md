@@ -81,6 +81,14 @@ The 42 light lines do not change this much: on the final layout they couple 0.45
 
 `waves.py` runs the circuit as drawn and saves the traces: 380 V after 37 ms at a fixed 15 µs, 134 V at the switch, 42 mA peak in the inductor, 494 V with the sense open and the limiter fitted. `loop.csv` is the firmware's own control code against the supply model (`make trace` in `firmware/revb`). `./plots.sh` redraws every chart in `docs/images/revb`.
 
+## Magnets, electric field and heat (`fields.py`)
+
+`./fields.sh` runs all three on chimera in about half a minute and writes `fields.npz`, `fields.txt` and the field lines for the render.
+
+- **Magnets:** N35 discs, 4 x 2 mm, 1.19 T remanence, as sheets of magnetic charge. 611 mT in the middle of the 1.1 mm gap between two cases, at most 3.2 mT on the tube's axis, 0.07 mT at the inductor. A 1 MeV electron curves with a radius of about 1.5 m in 3.2 mT, so counting is not affected.
+- **Electric field:** cross-section at the limiter diode, treating parts as long bars. 283 V/mm at the anode, at most about 250 V/mm in open air. Air breaks down near 3000 V/mm. Corners will be higher.
+- **Heat:** the board as a sheet with copper spreading, losing heat to still air through the case. Copper is derated by hand because tracks cut it up. Hottest spot above the room: 1.5 °C on Muon3 with the lights off (27 mW), 4.8 °C on USB with all lights on (91 mW), 4.9 °C with the sense broken and full drive (88 mW).
+
 ## Limits of these results
 
 - Typical transistor and diode models, not the exact JLCPCB parts. The transistor model has no breakdown, so its 167 V fault peak was compared with the 300 V rating by hand.

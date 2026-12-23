@@ -37,8 +37,9 @@ These are Blender Cycles renders. The cover is drawn from the sliced print file,
 | ![From the side](docs/images/revb/glowside.jpg) Side on | ![The USB-C end](docs/images/revb/glowend.jpg) The USB-C end |
 | ![Lights at different levels](docs/images/revb/glowlevels.jpg) Lights set to different levels | ![Three counters tiled](docs/images/revb/tiled.jpg) Three tiled side by side |
 | ![The board with its tube](docs/images/revb/open.jpg) Board and tube, case off | ![The board alone](docs/images/revb/board.jpg) Board alone |
-| ![Close-up of the parts](docs/images/revb/detail.jpg) Close-up | ![The underside](docs/images/revb/bottom.jpg) Underside, with boxes for the address and serial number |
-| ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle, tray left out | ![The printed infill](docs/images/revb/infill.jpg) Gyroid infill |
+| ![Close-up of the parts](docs/images/revb/detail.jpg) Close-up | ![The underside](docs/images/revb/bottom.jpg) Underside of the bare board, with boxes for the address and serial number |
+| ![The underside with the tray fitted](docs/images/revb/underside.jpg) Underside with the tray fitted, which covers the clip pins | ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle, tray left out |
+| ![The printed infill](docs/images/revb/infill.jpg) Gyroid infill | |
 
 ## How it works
 
@@ -106,6 +107,8 @@ The silkscreen has the revision, date, maker and lab, the muon telescope logo, a
 | 400 V supply, faults, tolerances, pulse input | ngspice | [sim/revb](sim/revb/README.md) |
 | Noise from the supply into the tube | 2D field solver | [sim/revb/couple2.py](sim/revb/couple2.py) |
 | Tube sensitivity and beta absorption | Geant4 | [sim/tube](sim/tube/README.md) |
+| Ionisation inside the tube | Geant4, every step kept | [sim/tube/tracks.sh](sim/tube/tracks.sh) |
+| Magnet field, electric field, board temperature | Field and heat solvers | [sim/revb/fields.py](sim/revb/fields.py) |
 | Light through the printed case | Blender Cycles | [cad/revb/light.py](cad/revb/light.py) |
 | Control loop and whole firmware | Supply model and chip emulator | [firmware/revb/test](firmware/revb/test) |
 
@@ -179,6 +182,50 @@ Even a thin wall stops many beta particles, so the case is open over the tube.
 
 ![Beta particles counted behind PETG walls of different thickness](docs/images/revb/sim-beta.png)
 
+### How a count starts
+
+Three simulated counts, with the front of the shell cut away. White dots are ion pairs, sized up to be visible. Pink lines are the paths the freed electrons take in to the rod.
+
+![Geant4 tracks of a gamma, a beta and a muon through the tube](docs/images/revb/ionize.jpg)
+
+- **Gamma (blue):** usually passes straight through. Here it knocks an electron (orange) out of the steel wall, and that electron ionises the gas. 77 % of the simulated gamma counts start in the shell.
+- **Beta (orange):** gets through the thin wall and ionises the gas itself.
+- **Muon (green):** goes straight through everything and leaves a short trail.
+
+All three are typical counts, picked for having 6 to 8 ion pairs. Near the rod the field is strong enough to multiply those few pairs into the full pulse. The simulation stops at the first pairs, so the multiplication isn't shown.
+
+![Ion pairs left in the gas by one count](docs/images/revb/sim-ion-pairs.png)
+
+The ion pairs of 180 counts together, 60 of each kind:
+
+![Where 180 counts ionised the gas](docs/images/revb/ionpairs.jpg)
+
+### Magnets
+
+Field lines of the magnets where two counters meet, with the cases hidden. Orange is above 100 mT, yellow 30 to 100, green 10 to 30, blue below 10.
+
+![Field lines around the magnets of two tiled counters](docs/images/revb/magfield.jpg)
+
+![Magnetic field of two facing magnets](docs/images/revb/sim-magnet-field.png)
+
+**The magnets should not affect counting.** The field is at most 3.2 mT on the tube's axis, and that is near its ends. A 1 MeV electron there would curve with a radius of about 1.5 m, inside a tube 10 mm wide.
+
+### Electric field and switching noise
+
+The strongest field in the open air is about 250 V per mm, roughly a twelfth of what breaks air down. The calculation treats the parts as long smooth bars, so real corners see more.
+
+![Electric field across the tube and board](docs/images/revb/sim-electric-field.png)
+
+The harmonics of the 20 kHz switching fall off steeply above about 1 MHz. This is what the circuit generates, not a radiated-emissions test.
+
+![Harmonics of the switching up to 5 MHz](docs/images/revb/sim-harmonics.png)
+
+### Heat
+
+The board stays within 5 °C of the room, even with a fault holding the supply at full drive. The hottest parts are the controller, the USB regulator and the limiter diode. The model spreads each part's heat through the copper and loses it to still air through the case. Part powers are estimates from data sheets and the circuit simulation.
+
+![Board temperature in three situations](docs/images/revb/sim-heat.png)
+
 ### Light
 
 Every light was traced on its own through the sliced plastic. That guided the change from a single row of 28 to a ring of 42, and gives a brightness for each light that evens out the glow.
@@ -201,10 +248,10 @@ Sanding the outside should blend the dots into one band. This comparison shows a
 
 ## Case
 
-- **Two clear PETG prints:** a one-piece cover cut like a gem, and a shallow tray that covers the 400 V pins underneath. About 26 g and 1 h 26 min on a Prusa CORE One, with no supports.
+- **Two clear PETG prints:** a one-piece cover cut like a gem, and a shallow tray that covers the 400 V pins underneath. Never power the board without the tray. About 26 g and 1 h 26 min on a Prusa CORE One, with no supports.
 - **Assembly:** four M3 × 8 screws go in from the top, through nuts soldered to the board, and bite into the tray.
-- **Tiling:** a notch opposite the USB-C port takes the neighbour's port. Four 4 × 2 mm disc magnets hold cases together. All north poles must face the USB-C side, or the cases push apart.
-- **Fit:** 130 pairs of parts checked in CAD, no overlaps. The gap between the tube and the cover is about 0.9 mm, so keep wires and tools away from the opening.
+- **Tiling:** the USB-C port sits level with the board edge, so cases meet flat. Four 4 × 2 mm disc magnets hold cases together. All north poles must face the USB-C side, or the cases push apart.
+- **Fit:** 129 pairs of parts checked in CAD, no overlaps. The gap between the tube and the cover is about 0.9 mm, so keep wires and tools away from the opening.
 
 Print [case-print.3mf](cad/revb/case-print.3mf). For CAD, use [cradle.step](cad/revb/cradle.step), [base.step](cad/revb/base.step) or the [SolidCraft file](cad/revb/geiger-revb.sc).
 

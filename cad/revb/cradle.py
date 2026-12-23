@@ -34,19 +34,17 @@ if sys.argv[1] != "parts":
     for i, (x, y) in enumerate(SCREW): cyl(f"NutPocket{i}", 6.2, 2.4, [x, y, B - .2], "cut", C); cyl(f"ScrewHole{i}", 3.4, 9, [x, y, B - .2], "cut", C); cyl(f"HeadSpace{i}", 6.2, 12, [x, y, SEAT], "cut", C)
     box("Trench", (-41.2, 41.2), (-13.1, -11.5), (B - 1, B + TH), "cut", C)
     for n, x, y in (("A", -1, -1), ("B", 1, -1), ("C", 1, 1)): box("Corner" + n, tuple(sorted((48.4 * x, 56.6 * x))), tuple(sorted((y * 9.6, y * 11.4))), (B - 1, B + TH), "cut", C)
-    box("CornerD", (-56.6, -48.4), (6.1, 7.7), (B - 1, B + TH), "cut", C)      # the pair behind the USB socket
+    box("CornerD", (-56.6, -48.4), (5.3, 7.4), (B - 1, B + TH), "cut", C)      # the pair behind the USB socket
     for i, x in enumerate((-30, 30)): box(f"Port{i}", (x - 4.2, x + 4.2), (10.6, 17), (B - 1, TOP + 1), "cut", C)      # the I2C plugs drop in from above
-    box("Usb", (-58.1, -48.3), (8.3, 17), (B - 1, B + 3.4), "cut", C)      # USB-C opens through the long wall
+    box("Usb", (-58.1, -48.3), (7.3, 17), (B - 1, B + 3.4), "cut", C)      # USB-C opens through the long wall, its nose level with it, so cases tile side by side
     prism("OpenTop", [[-6.2, 2], [6.2, 2], [8.4, TOP], [8.4, TOP + 1], [-8.4, TOP + 1], [-8.4, TOP]], -34.5, 34.5, "cut", C)      # the tube's metal shell is open to the air through a bevelled window in the table; both ends stay covered
     for i, (x, y) in enumerate(MAG):      # pockets open from below, 0.5 mm of wall outside; the board keeps the magnets in
         a, b = sorted((y - math.copysign(1.05, y), y + math.copysign(1.05, y))); w = sorted((math.copysign(12.6, y), math.copysign(15.7, y)))
         box(f"MagnetWall{i}", (x - 2.8, x + 2.8), tuple(w), (B, B + 2.5), "join", C); box(f"MagnetPocket{i}", (x - 2.1, x + 2.1), (a, b), (B - 1, B + 4.25), "cut", C)
-    box("Notch", (-58.6, -48.0), (YH - 1, YH + 1.5), (B - 1, B + 4.0), "cut", C)      # takes the nose of a neighbour's USB-C socket, which stands 0.95 mm proud, so cases tile side by side
     if sys.argv[1] in ("base", "print"):
         if sys.argv[1] == "base": S.clear()
         D = "Tray"; box("TrayBlock", (X0, X1), (-YW, YW), (U - DEEP, U), "new", D); box("TrayRoom", (X0 + 1.6, X1 - 1.6), (-YW + 1.6, YW - 1.6), (U - DEEP + 1.2, U + 1), "cut", D)
         for i, (x, y) in enumerate(SCREW): cyl(f"Boss{i}", 7, DEEP, [x, y, U - DEEP], "join", D); cyl(f"BossHole{i}", 2.5, 2.9, [x, y, U - 2.9], "cut", D); cyl(f"BossTop{i}", 5, .4, [x, y, U - .3], "cut", D)      # the screws cut their own thread
-        box("UsbLegs", (-58.4, -48.2), (13, 15.1), (U - 1.3, U + 1), "cut", D)
         for s in (-1, 1):
             for t in (-1, 1): facet(f"TrayCorner{s}{t}", (s, t), (K_ - 1.03, B), (K_ - 1.03, TOP), D)
         add("appearance.assign", bodies=[D], color="#dfe9ee")
@@ -66,6 +64,5 @@ else:
         box(r, (x0, x1), (-y1, -y0), (B, B + h), "new", r)
 if sys.argv[1] == "parts":
     for i, (x, y) in enumerate(MAG): cyl(f"Magnet{i}", 4, 2, [x, y - 1, B + 2.1], "new", f"Magnet{i}", "Y")
-    box("NeighbourUsb", (-57.8, -48.8), (9.28 - 31.4, 16.7 - 31.4), (B, B + 3.26), "new", "NeighbourUsb")      # the USB-C socket of a case tiled against this one
     for i, (x, y) in enumerate(SCREW): cyl(f"Screw{i}", 5.6, 2.4, [x, y, SEAT], "new", f"Screw{i}"); cyl(f"Shank{i}", 2.98, 5.8, [x, y, U], "join", f"Screw{i}"); cyl(f"Tip{i}", 2.45, 2.6, [x, y, SEAT - 8], "join", f"Screw{i}")      # below the board only the core: the thread bites into the tray
 json.dump({"commands": S}, open(sys.argv[2], "w"))
