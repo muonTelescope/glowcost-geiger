@@ -23,7 +23,7 @@ A 400 V Geiger counter board for one SBM-20 tube. It plugs into [Muon3](https://
 | Board | 119 × 31.4 mm, 2 layers, black, parts on one side, made for JLCPCB |
 | Case | Clear PETG cover and tray, four M3 × 8 screws, magnets for tiling |
 | Supply current | about 4 mA from 3.3 V at 400 V with no tube current (simulated, lights off, without the controller) |
-| Estimated cost | $12 to $16 a board for 5, $3 to $5 for 100, before shipping, tube and case |
+| Assembled board, quoted | $12.41 each for 5, $7.69 each for 10, before shipping, tube, case and nuts |
 
 ## Gallery
 
@@ -40,6 +40,18 @@ These are Blender Cycles renders. The cover is drawn from the sliced print file,
 | ![Close-up of the parts](docs/images/revb/detail.jpg) Close-up | ![The underside](docs/images/revb/bottom.jpg) Underside of the bare board, with boxes for the address and serial number |
 | ![The underside with the tray fitted](docs/images/revb/underside.jpg) Underside with the tray fitted, which covers the clip pins | ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle, tray left out |
 | ![The printed infill](docs/images/revb/infill.jpg) Gyroid infill | |
+
+### On a wall
+
+Sixty-four counters in a 51 cm square, in blocks of four turned a quarter from one block to the next. Sixty-three I²C cables join them port to port in a single chain, and one lead runs down the wall to the Muon3 station. The lights draw the track of a muon crossing the piece.
+
+![Sixty-four counters on a gallery wall](docs/images/revb/gallery.jpg)
+
+| The room | Close up |
+|---|---|
+| ![The piece in a dim gallery](docs/images/revb/galleryroom.jpg) | ![Cables between the counters](docs/images/revb/galleryclose.jpg) |
+
+This is a picture, not a tested build. By a rough estimate one chain of 64 is too much for a single I²C bus (about 1 nF against the 400 pF allowed) and for thin cable carrying all the 3.3 V supply. A real one would need about four chains of 16 behind an I²C switch, power fed in at several points, and addresses set by software.
 
 ## How it works
 
@@ -234,7 +246,7 @@ Every light was traced on its own through the sliced plastic. That guided the ch
 
 ![Brightness along the case](docs/images/revb/sim-light-profile.png)
 
-About 80 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights run at about 31 % on average. The study assumes ideal clear plastic, so use it to compare designs, not to predict a real print.
+About 80 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights run at about 38 % on average. The study assumes ideal clear plastic, so use it to compare designs, not to predict a real print.
 
 <details><summary>Raw light map: front, top and back</summary>
 
@@ -270,21 +282,24 @@ High voltage is off after every reset. To turn it on, write 1 to register `0x03`
 
 ## Cost
 
-From JLCPCB part prices on 2026-12-23. JLCPCB has not quoted this board.
+Quoted by JLCPCB on 2026-12-23 from the files `pcb/revb/export.sh` makes: black boards, lead-free finish, both fuse clips soldered by hand. Shipping, tax, tubes, cases, screws and magnets are extra.
 
-| Per board | 5 boards | 100 boards |
+| | 5 boards | 10 boards |
 |---|---|---|
-| Parts (107 placed, 26 different) | $2.49 | $1.85 |
-| Loading fees for part types | $3.10 | $0.15 |
-| **Whole assembled board, rough estimate** | **$12 to $16** | **$3 to $5** |
+| Bare boards | $7.00 | $8.90 |
+| Parts | $14.10 | $24.64 |
+| Loading fees (8 part types) | $24.72 | $24.72 |
+| Setup, stencil and soldering | $16.24 | $18.62 |
+| **Economic, you solder the four nuts** | **$62.06, $12.41 each** | **$76.88, $7.69 each** |
+| **Standard, everything fitted** | **$106.52, $21.30 each** | **$124.82, $12.48 each** |
 
-Shipping, tax, tube, case and magnets are extra. Expect the top of the range or slightly more. The fuse clips are soldered by hand, which JLCPCB says adds about a day.
+JLCPCB only fits the M3 nuts on its dearer Standard line, so four nuts a board add $44 to $48 an order. Loose nuts are about $0.05 each. Economic takes 2 to 3 days to assemble and Standard 4 to 5, after 3 days for the boards. Black costs nothing extra. For 100 boards there is no quote; part prices suggest $3 to $5 each.
 
 ## Before you build one
 
 1. **Measure your tubes and try two clips.** The clips are made for 6.35 mm fuses and the tube's caps are 6.5 mm. The SBM-20U has no cap on one end and won't fit.
 2. **Print one case** and check it on a tube. The tightest gaps are smaller than normal printing error.
-3. **Check the JLCPCB quote** for the clips, the soldered nuts and the black board.
+3. **Solder the four M3 nuts by hand**, or pay for Standard assembly (see Cost).
 4. **Bring up the first board with the clips empty** and a high-impedance probe.
 5. **Calibrate the voltage once per board.** Until then the tube could sit anywhere from about 387 to 414 V, or slightly wider with resistor tolerance.
 6. **Get your own USB ID** before giving boards away. The one in the firmware is for private testing.
@@ -307,6 +322,7 @@ The folders are called `revb`, the working name of this version.
 ```bash
 pcb/revb/check.sh             # schematic, electrical rules, netlist
 pcb/revb/route.sh             # place, route and check the board
+pcb/revb/export.sh            # Gerbers, parts list and placement file for JLCPCB
 pcb/revb/silk.sh              # reprint the silkscreen and check the board
 cad/revb/check.sh             # build the case and look for clashes
 cad/revb/slice.sh             # slice it

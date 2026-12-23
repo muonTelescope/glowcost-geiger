@@ -1,5 +1,5 @@
 # Cycles renders of the Rev B Geiger board (run on chimera through render.sh):
-#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom, underside (studio light), ionize, ionpairs, magfield (simulation results), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit)
+#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom, underside (studio light), ionize, ionpairs, magfield (simulation results), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit), gallery, galleryroom, galleryclose (64 of them as a wall piece)
 # DIR: board.glb (kicad-cli, origin on the tube axis), beads.npz and beads_cut.npz (the sliced case, beads.py), t_*.stl (tube parts). Millimetres in, metres in Blender. x along the tube, + end at +x, 400 V side at -y, board underside at z = 0.
 import bpy, bmesh, json, math, os, sys, time
 T0 = time.time()
@@ -9,7 +9,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.ren
 for t in ("OPTIX", "CUDA", "METAL"):
     try: pr.compute_device_type = t; pr.get_devices(); [setattr(d, "use", True) for d in pr.devices]; sc.cycles.device = "GPU"; break
     except Exception as e: print(t, e)
-GLOW = VIEW.startswith("glow"); DIM = GLOW or VIEW in ("ionize", "ionpairs", "magfield"); sc.cycles.max_bounces = 64; sc.cycles.transmission_bounces = 64; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+ART = VIEW.startswith("gallery"); GLOW = ART or VIEW.startswith("glow"); DIM = GLOW or VIEW in ("ionize", "ionpairs", "magfield"); sc.cycles.max_bounces = 64; sc.cycles.transmission_bounces = 64; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 def mat(n, c, r=.5, m=0., al=1., coat=0., trans=0., emit=0.):
     x = bpy.data.materials.new(n); x.use_nodes = True; b = x.node_tree.nodes["Principled BSDF"]
     for k, v in (("Base Color", (*c, 1)), ("Roughness", r), ("Metallic", m), ("Alpha", al), ("Coat Weight", coat), ("Transmission Weight", trans)): b.inputs[k].default_value = v
@@ -59,7 +59,7 @@ def board():
     for i, t in enumerate(("CH32X035", "F8U6")):
         cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.size = .5 * mm; cu.align_x = "CENTER"; o = bpy.data.objects.new("t", cu); o.location = (-5.4 * mm, (12.05 - .6 * i) * mm, (ZB + .805) * mm); sc.collection.objects.link(o); cu.materials.append(mat("mark2", (.45, .45, .45), .6)); new.append(o)
     c = (1., .035, .01); LED = json.load(open(DIR + "/leds.json"))
-    for i, (x, y) in enumerate(LED):      # the 42 red lights; "glowlevels" sets each to its own brightness (a comet running round the case), the rest show them all alike
+    for i, (x, y) in enumerate(() if ART else LED):      # the 42 red lights; "glowlevels" sets each to its own brightness (a comet running round the case), the rest show them all alike
         d = (26 - i) % len(LED); on = 0. if VIEW == "magfield" else .008 + .992 * math.exp(-d / 5) if VIEW == "glowlevels" else (1. if GLOW else .4)
         bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, (ZB + .45) * mm)); o = bpy.context.object; o.scale = (1.06 * mm, .82 * mm, .62 * mm); o.data.materials.append(mat("led", c, .3, 0, 1, 0, 0, (60 if GLOW else 5) * on)); new.append(o)
         l = bpy.data.lights.new("led", "POINT"); l.color = c; l.energy = (.03 if GLOW else .0006) * on; l.shadow_soft_size = .4 * mm; q = bpy.data.objects.new("led", l); q.location = (x * mm, y * mm, (ZB + 1.1) * mm); sc.collection.objects.link(q)
@@ -125,6 +125,67 @@ def fieldlines():      # sim/revb/fields.py: lines from the north face of every 
                 k0 = k
             if len(run) > 1: B_[k0].append(run)
     [lines(f"B{i}", [p for p in P if len(p) > 1], .055, K[i][1], K[i][2]) for i, P in enumerate(B_)]
+def gallery():      # 64 counters on a wall: 4 x 4 blocks of four, 125.6 mm square, turned a quarter from block to block and wired port to port in one chain
+    N, U, P = 4, 31.4, 125.6 + 4; S = N * P - 4; ZC = 1500; col = bpy.data.collections.new("one"); [(col.objects.link(o), sc.collection.objects.unlink(o)) for o in list(sc.collection.objects)]
+    wall = Matrix.Translation((0, 0, ZC * mm)) @ Matrix.Rotation(math.pi / 2, 4, "X"); TOP = ZB + 4.25; YP = 13.55; cells = [(c if r % 2 == 0 else N - 1 - c, r) for r in range(N) for c in range(N)]      # local x right, y up, z out of the wall
+    def block(c, r, turn, up, side):      # the four counters of a block in chain order, and the ports they come in and go out by
+        R_ = Matrix.Translation(((c - (N - 1) / 2) * P, ((N - 1) / 2 - r) * P, 0)) @ Matrix.Rotation(turn * math.pi / 2, 4, "Z"); K = [R_ @ Matrix.Translation((0, (k - 1.5) * U * up, 0)) for k in range(4)]; ports, s_ = [], side
+        for m in K: ports.append((m @ Vector((30 * s_, YP, TOP)), m @ Vector((-30 * s_, YP, TOP)))); s_ = -s_
+        return K, ports
+    best = {None: (0, [])}      # shortest chain over every way of turning and entering the blocks
+    for c, r in cells:
+        nxt = {}
+        for turn in ((0, 2) if (c + r) % 2 == 0 else (1, 3)):
+            for up in (1, -1):
+                for side in (1, -1):
+                    b = block(c, r, turn, up, side); f = lambda v: v[0] + ((v[1][-1][1][-1][1] - b[1][0][0]).length if v[1] else (b[1][0][0] - Vector((-S / 2, S / 2, 0))).length); v = min(best.values(), key=f); nxt[turn, up, side] = (f(v), v[1] + [b])
+        best = nxt
+    chain = min(best.values(), key=lambda v: v[0])[1]; M = [m for K, _ in chain for m in K]; PT = [p for _, q in chain for p in q]; print("counters", len(M), "square mm", round(S, 1))
+    for m in M: e = bpy.data.objects.new("unit", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.matrix_world = wall @ Matrix.Translation([c * mm for c in m.translation]) @ m.to_3x3().to_4x4(); sc.collection.objects.link(e)
+    WIRE = [mat("w" + n, c, .42) for n, c in (("gnd", (.012, .012, .013)), ("3v3", (.55, .02, .015)), ("sda", (.02, .10, .55)), ("scl", (.70, .45, .02)))]; PLUG = mat("plug", (.80, .78, .72), .45); L = []
+    def cable(a, b, da, db, sag=0):      # four wires in a flat ribbon: straight out of each plug, over the case tops, a little slack hanging down
+        d = (b - a).length; h = 17 + min(d, 170) * .06; q = [a, a + Vector((0, 0, h * .75)), a.lerp(b, .22) + Vector((0, -sag, h * 1.25)), a.lerp(b, .78) + Vector((0, -sag, h * 1.25)), b + Vector((0, 0, h * .75)), b]; Q = []; k = [q[0]] + q + [q[-1]]
+        for i in range(1, len(k) - 2):
+            for t in (j / 14 for j in range(14)): Q.append(.5 * (2 * k[i] + (k[i + 1] - k[i - 1]) * t + (2 * k[i - 1] - 5 * k[i] + 4 * k[i + 1] - k[i + 2]) * t * t + (3 * k[i] - k[i - 1] - 3 * k[i + 1] + k[i + 2]) * t ** 3))
+        Q.append(q[-1]); L.append(sum((v - u).length for u, v in zip(Q, Q[1:])))
+        for w in range(4):
+            o = tubecurve("wire", [p + (da if da.dot(db) >= 0 or i < len(Q) / 2 else da).lerp(db if da.dot(db) >= 0 else -db, i / (len(Q) - 1)) * (w - 1.5) for i, p in enumerate(Q)], .43, WIRE[w]); o.matrix_world = wall
+    def plug(p, d):
+        bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.matrix_world = wall @ Matrix.Translation(((p.x) * mm, p.y * mm, (p.z + .4) * mm)) @ Matrix.Rotation(math.atan2(d.y, d.x), 4, "Z") @ Matrix.Diagonal((5.0 * mm, 2.4 * mm, 3.2 * mm, 1)); o.data.materials.append(PLUG); b = o.modifiers.new("b", "BEVEL"); b.width = .06
+    D = [(m.to_3x3() @ Vector((1, 0, 0))).normalized() for m in M]
+    for (p, q), d in zip(PT, D): plug(p, d); plug(q, d) if q is not PT[-1][1] else None
+    for i in range(len(M) - 1): cable(PT[i][1], PT[i + 1][0], D[i], D[i + 1], 3 if (PT[i][1] - PT[i + 1][0]).length > 40 else 0)
+    print("cables", len(L), "lengths mm", sorted(round(v) for v in L)[::8], "longest", round(max(L)))
+    a = PT[0][0]; x0 = -S / 2 - 16; run = [a, a + Vector((0, 0, 19)), Vector((x0, a.y - 10, 19)), Vector((x0, a.y - 34, -15)), Vector((x0, -ZC + 260, -15))]; Q = [run[0]]      # the lead to the Muon3 station: off the left edge and straight down the wall, corners rounded
+    for p, q, r in zip(run, run[1:], run[2:]):
+        k = min(9, (q - p).length / 2, (r - q).length / 2); u, v = q + (p - q).normalized() * k, q + (r - q).normalized() * k; Q += [u * (1 - t) ** 2 + q * 2 * t * (1 - t) + v * t * t for t in (n_ / 10 for n_ in range(11))]
+    Q.append(run[-1])
+    for w in range(4): o = tubecurve("lead", [p + D[0] * (w - 1.5) * max(0, 1 - i / 22) + Vector((1, 0, 0)) * (w - 1.5) * min(1, i / 22) for i, p in enumerate(Q)], .43, WIRE[w]); o.matrix_world = wall
+    def box(n, x, y, z, sx, sy, sz, m, bev=0):      # world mm, centre and size
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, z * mm)); o = bpy.context.object; o.name = n; o.scale = (sx * mm, sy * mm, sz * mm); o.data.materials.append(m)
+        if bev: bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); b = o.modifiers.new("b", "BEVEL"); b.width = bev * mm; b.segments = 3
+        return o
+    BLACK = mat("panel", (.012, .012, .013), .5); PLASTER = mat("plaster", (.17, .165, .16), .85); nt = PLASTER.node_tree; tx = nt.nodes.new("ShaderNodeTexNoise"); tx.inputs["Scale"].default_value = 9; tx.inputs["Detail"].default_value = 9; bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .10; bp.inputs["Distance"].default_value = .004; co = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(co.outputs["Object"], tx.inputs["Vector"]); nt.links.new(tx.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
+    FLOOR = mat("concrete", (.075, .073, .07), .22, 0, 1, .15); nt = FLOOR.node_tree; tx = nt.nodes.new("ShaderNodeTexNoise"); tx.inputs["Scale"].default_value = 2.2; tx.inputs["Detail"].default_value = 8; rp = nt.nodes.new("ShaderNodeMapRange"); rp.inputs["To Min"].default_value = .12; rp.inputs["To Max"].default_value = .38; co = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(co.outputs["Object"], tx.inputs["Vector"]); nt.links.new(tx.outputs["Fac"], rp.inputs["Value"]); nt.links.new(rp.outputs["Result"], nt.nodes["Principled BSDF"].inputs["Roughness"])
+    box("panel", 0, 8.3, ZC, S + 22, 8, S + 22, BLACK, 1.5); W = 31; plane = lambda n, loc, rot, m, s: (bpy.ops.mesh.primitive_plane_add(size=s, location=loc, rotation=rot), setattr(bpy.context.object, "name", n), bpy.context.object.data.materials.append(m))      # panel stands 18 mm off the wall
+    plane("wall", (0, W * mm, 2.4), (math.pi / 2, 0, 0), PLASTER, 12); plane("floor", (0, 0, 0), (0, 0, 0), FLOOR, 16); plane("side", (-2.9, 0, 2.4), (math.pi / 2, 0, math.pi / 2), PLASTER, 12); box("skirting", 0, W - 6, 45, 12000, 12, 90, BLACK)
+    WOOD = mat("oak", (.16, .085, .04), .45); box("seat", 520, -1150, 425, 1300, 380, 50, WOOD, 6); [box("leg", 520 + q * 520, -1150, 200, 40, 340, 400, BLACK, 2) for q in (-1, 1)]
+    box("station", x0 + 1, W - 22, 250, 74, 44, 46, BLACK, 4); box("card", S / 2 + 210, W - 3, ZC - 150, 150, 5, 100, mat("card", (.62, .61, .58), .8), .6)
+    for t, y, z in (("GLOWCOST GEIGER", 30, 9.5), ("64 Geiger counters, one I2C chain", 14, 6.0), ("Each light is a count.", 4, 6.0), ("GSU NPG   2026", -32, 5.0)):
+        cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.size = z * mm; o = bpy.data.objects.new("t", cu); o.location = ((S / 2 + 144) * mm, (W - 5.8) * mm, (ZC - 150 + y) * mm); o.rotation_euler = (math.pi / 2, 0, 0); sc.collection.objects.link(o); cu.materials.append(mat("ink", (.02, .02, .02), .7))
+    LED = json.load(open(DIR + "/leds.json")); red = (1., .035, .01); bpy.ops.mesh.primitive_cube_add(size=1); cube = bpy.context.object; me0 = cube.data; bpy.data.objects.remove(cube); Q8 = []      # the lights draw one muon's track across the whole piece; every other light idles low
+    for v in (.02, .04, .08, .16, .32, .6, 1.0):
+        me = me0.copy(); me.materials.append(mat("led", red, .3, 0, 1, 0, 0, 500 * v)); me.materials[0].cycles.emission_sampling = "NONE"; l = bpy.data.lights.new("led", "POINT"); l.color = red; l.energy = 1.0 * v; l.shadow_soft_size = .4 * mm; Q8.append((v, me, l))
+    n = Vector((math.sin(math.radians(33)), math.cos(math.radians(33)))); LC = bpy.data.collections.new("leds"); sc.collection.children.link(LC)
+    for m in M:
+        for x, y in LED:
+            p = m @ Vector((x, y, ZB + .45)); d = abs(p.x * n.x + p.y * n.y - 12); b = max(.02, math.exp(-(d / 40) ** 2)); v, me, l = min(Q8, key=lambda q: abs(math.log(q[0] / b)))
+            o = bpy.data.objects.new("led", me); o.matrix_world = wall @ Matrix.Translation([c * mm for c in p]) @ m.to_3x3().to_4x4() @ Matrix.Diagonal((1.06 * mm, .82 * mm, .62 * mm, 1)); LC.objects.link(o); q = bpy.data.objects.new("led", l); q.location = wall @ (Vector((p.x, p.y, ZB + 1.1)) * mm); LC.objects.link(q)
+    w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.5, .6, .8, 1); w.node_tree.nodes["Background"].inputs[1].default_value = .004
+    def spot(x, y, z, tx_, tz, e, ang, c, blend=.6, r=.03):
+        l = bpy.data.lights.new("s", "SPOT"); l.energy = e; l.spot_size = math.radians(ang); l.spot_blend = blend; l.shadow_soft_size = r; l.color = c; o = bpy.data.objects.new("s", l); o.location = (x, y, z); o.rotation_euler = (Vector((tx_, 0, tz)) - o.location).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(o)
+    sc.view_settings.exposure = 2.3; sc.cycles.sample_clamp_indirect = 30; warm = (1, .80, .58);      # long exposure: the counters are the brightest thing in the room
+    spot(.45, -1.5, 3.0, 0, 1.5, 17, 30, warm); spot(-1.7, -.8, 3.1, -1.7, 1.1, 8, 46, warm, .9); spot(1.9, -.8, 3.1, 1.9, 1.1, 8, 46, warm, .9); spot(.52, -1.7, 3.0, .52, -5, 13, 50, warm, .9)
 def cut(x):      # drop everything on the - side of x and close the cut faces
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     for o in [o for o in sc.objects if o.type in ("MESH", "CURVE")]:
@@ -143,6 +204,11 @@ if VIEW in ("ionize", "ionpairs"):
 elif VIEW == "magfield":
     board(); clip(1); clip(-1); screws(bolts=False); magnets(); tube(); col = bpy.data.collections.new("one"); [col.objects.link(o) for o in list(sc.collection.all_objects)]; e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, 31.4 * mm, 0); sc.collection.objects.link(e)
     fieldlines(); studio((30, 15, 4), .16, -4); shoot((36, 15.5, 4), 128, 34, .15, 60, (2200, 1300))
+elif ART:
+    board(); clip(1); clip(-1); screws(); tube(); printed(); tray(); gallery(); c = 1500
+    for VIEW in VIEW.split(","):      # several pictures from one scene: it takes two minutes to build
+        sc.view_settings.exposure = {"gallery": 2.1, "galleryroom": 2.6, "galleryclose": 1.5}[VIEW]
+        shoot(*{"gallery": ((40, 0, c - 12), 188, 1, 1.42, 38, (2400, 1500)), "galleryroom": ((190, 0, c - 270), 207, 5, 2.3, 27, (2400, 1500)), "galleryclose": ((-70, -10, c + 40), 214, 24, .40, 45, (2200, 1400))}[VIEW])
 elif VIEW == "exploded":
     board(); clip(1); clip(-1); tube(26); tray(-16); printed(48); screws(64); magnets(26); studio((0, 0, 26), .26, -22.4); shoot((0, 0, 28), 205, 20, .39, 60, (2200, 1500))
 else:

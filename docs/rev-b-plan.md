@@ -3,7 +3,7 @@
 This was called Rev B while it was designed, and the folders still are (`pcb/revb` and so on).
 
 Written 2026-12-23. A 400 V Geiger module for one SBM-20 tube, built by JLCPCB, that plugs into Muon3's I²C port.
-Done: the 400 V supply ([results](../sim/revb/README.md)), the schematic ([PDF](../pcb/revb/revb-schematic.pdf)), the board layout, the tube model ([results](../sim/tube/README.md)), and a gem-cut case that fits the board in CAD ([STEP](../cad/revb/cradle.step), [renders](images/revb/)). The [firmware](../firmware/revb/README.md) is written and passes its tests in an emulator. Nothing is quoted, ordered, printed or built, and nothing has run on real hardware. Costs are estimates from JLCPCB part prices looked up that day.
+Done: the 400 V supply ([results](../sim/revb/README.md)), the schematic ([PDF](../pcb/revb/revb-schematic.pdf)), the board layout, the tube model ([results](../sim/tube/README.md)), and a gem-cut case that fits the board in CAD ([STEP](../cad/revb/cradle.step), [renders](images/revb/)). The [firmware](../firmware/revb/README.md) is written and passes its tests in an emulator. Nothing is ordered, printed or built, and nothing has run on real hardware. Costs are estimates from JLCPCB part prices looked up that day.
 
 ## Why start over
 
@@ -21,7 +21,7 @@ Checked with KiCad 10.0.6 on commit `24b9fe6`:
 |---|---|
 | Tube | SBM-20 only |
 | Quantity | 5 prototypes, parts and panel chosen so 100 also works |
-| Board | 119 × 31.4 mm, all parts on top, 2 layers, black, Economic (check on the quote that black costs nothing extra). Four layers were considered for more lights and not needed |
+| Board | 119 × 31.4 mm, all parts on top, 2 layers, black, Economic (black costs nothing extra). Four layers were considered for more lights and not needed |
 | Tube clips | Two LS-601 leaf-spring fuse clips, through hole (C182321, $0.045, 21,962 in stock), centres 101.4 mm apart. They grip the tube's 6.5 mm end caps directly. JLCPCB solders them by hand, which its FAQ says adds about a day |
 | Controller | CH32X035F8U6 with a USB-C port (C42442062, C2765186). Loads over USB with the BOOT link bridged, or through a TC2030-NL cable on top (case off) or pads underneath |
 | 400 V supply | Boost plus two multiplier stages, 134 V at the switch: 5 diodes, 5 X7R capacitors, MMBTA42 |
@@ -67,10 +67,10 @@ Light was traced through the sliced plastic with Blender Cycles (`cad/revb/light
 | One row of 28, first case | 0.77 / 0.90 / 0.70 | 93 % |
 | Ring of 42, shouldered case, smooth | 0.57 / 0.35 / 0.44 | |
 | Ring of 42, gem case, smooth, with the first clips | 0.25 / 0.36 / 0.32 | 81 % |
-| Ring of 42, one-piece gem cover and fuse clips (chosen) | 0.29 / 0.36 / 0.34 | 80 % |
-| The same, brightness tuned per light | 0.15 / 0.18 / 0.25 | |
+| Ring of 42, one-piece gem cover and fuse clips with flush USB (chosen) | 0.22 / 0.31 / 0.32 | 80 % |
+| The same, brightness tuned per light | 0.13 / 0.19 / 0.23 | |
 
-Tuning dims most lights to match the weakest spots, to 31 % on average. Bright spots right at the lights stay 3 to 4.5 times the average. Quick runs (48 samples) read higher because of their own noise, so they only compare with each other: there, textured skin was no evener than smooth on the gem case (0.45 / 0.42 / 0.40 against 0.43 / 0.43 / 0.45). A ring of 54, which would have wanted 4 layers, was about 30 % brighter but no more even.
+Tuning dims most lights to match the weakest spots, to 38 % on average. Bright spots right at the lights stay 2.7 to 4.4 times the average. Quick runs (48 samples) read higher because of their own noise, so they only compare with each other: there, textured skin was no evener than smooth on the gem case (0.45 / 0.42 / 0.40 against 0.43 / 0.43 / 0.45). A ring of 54, which would have wanted 4 layers, was about 30 % brighter but no more even.
 
 In the renders, sanding the outside matte blends the dots into one smooth band, far more than any change of texture or light count did ([comparison](images/revb/frosted-compare.jpg)). The flat top stays dim either way.
 
@@ -98,7 +98,7 @@ In the renders, sanding the outside matte blends the dots into one smooth band, 
 
 The links give four IDs. Muon3 can also store a different ID in the board's flash.
 
-107 placed parts, 26 different, 10 with a loading fee. Parts are $2.49 a board plus $3.10 of loading at 5, and $1.85 plus $0.15 at 100. `pcb/revb/check.sh` checks the schematic, `pcb/revb/route.sh` builds and checks the board, `cad/revb/check.sh` looks for clashes in 3D.
+107 placed parts, 26 different, 8 with a loading fee. Parts are $2.82 a board plus $4.94 of loading at 5, by JLCPCB's quote. `pcb/revb/check.sh` checks the schematic, `pcb/revb/route.sh` builds and checks the board, `cad/revb/check.sh` looks for clashes in 3D.
 
 ## Fixed interface to Muon3
 
@@ -136,7 +136,7 @@ The links give four IDs. Muon3 can also store a different ID in the board's flas
 5. **Done. Lay out the board.** 400 V nets routed by hand, the rest with Freerouting on chimera. 0 errors, 0 unrouted. No field simulation of the 400 V spacing was run; the design rules check it instead.
 6. **Done. Write the firmware** for the CH32X035 (I²C, USB, voltage control, lights). 109,828 logic checks, and 93 checks of the real binary in an emulator. Not yet run on a chip.
 7. **Case matches the board in CAD** (130 pairs, no overlaps). Measure tubes, print one and try it.
-8. **JLCPCB files and quote.** Check every part's rotation in the preview. *You approve and pay.*
+8. **Quoted; files made by `pcb/revb/export.sh`.** It turns each part to match JLCPCB's own footprint: SOT-23 parts and D10 are drawn the other way round there. Check every rotation in the preview once more before ordering. *You approve and pay.*
 9. **Muon3 driver,** as its own change in the Muon3 repo.
 10. **Bench test:** voltage with a high-impedance probe, each fault, discharge time, then a count-rate against voltage curve.
 
@@ -144,19 +144,21 @@ Steps 2, 6 and the tube part of 7 can run side by side.
 
 **Simulations left out on purpose:** OpenFOAM and KiTherm (the board should dissipate only tens of milliwatts) and openEMS (switching is in the tens of kilohertz). Conducted noise into Muon3 is covered in ngspice.
 
-## Expected cost
+## Quoted cost
 
-| | 5 boards | 100 boards |
+JLCPCB's quote page, 2026-12-23, from the files `pcb/revb/export.sh` makes. Nothing was put in the cart.
+
+| | 5 boards | 10 boards |
 |---|---|---|
-| Per assembled board, estimate | $12 to $16 | $3 to $5 |
+| Economic, nuts left off | $62.06 ($12.41 each) | $76.88 ($7.69 each) |
+| Standard, everything fitted | $106.52 ($21.30 each) | $124.82 ($12.48 each) |
 
-Before shipping, tax, case and tube. At 5, most of it is fees: 10 part types at about $1.55, setup and stencil. These ranges were set before USB and the 42 lights, so expect the upper end or slightly above.
-JLCPCB's help pages disagree on some fees, so step 8's quote decides.
+Before shipping, tax, case and tube. The SMTSO-M3 nut is "Standard only" at JLCPCB, which alone moves an order from Economic to Standard, so solder the nuts by hand. Of the fees, $24.72 an order is loading for 8 part types ($3.09 each, not the $1.55 assumed earlier). The 5-board Economic page showed $62.97 because nitrogen reflow ($0.91) was carried over from the Standard quote; it isn't needed. 100 boards is not quoted; part prices suggest $3 to $5 each.
 
 ## Open risks
 
 - **Clip fit.** The caps are 6.5 mm across and the clips are made for 6.35 mm fuses, so they open slightly further than intended. Clip shape and grip height come from the drawing of a near-identical part. Buy two and try them before ordering boards. SBM-20U tubes have no cap on one end and do not fit.
-- **Economic assembly with hand-soldered clips** is not confirmed; the quote shows it, with the exact fee and extra time.
+- **Economic assembly with hand-soldered clips** is confirmed by the quote ($3.61 labour an order plus $0.36 to $0.69), but not with the soldered nuts.
 - **Clips with no pins underneath.** Two surface-mount contacts were checked from their drawings: MY-AA-03 (C19184098, $0.130, 51 in stock) and MY-ZJ-3030 (C964874, $0.109, 1,433 in stock). Both press on the ends of the tube instead of gripping its caps. By a beam estimate each bends about 1 mm before it stays bent, so one board would take tubes within about 2 mm of one length; the leaflet allows 3.5 mm either way. MY-ZJ-3030 is the better of the two. Its 3 mm recess could seat the cap's tip, but it holds the tube 8.45 mm up, so the case would grow about 1.6 mm. Kept the LS-601 until some tubes are measured.
 - **The magnets do not disturb counting:** at most 3.2 mT on the tube's axis (`sim/revb/fields.py`).
 - **Magnets.** Two pairs pull with an estimated 2 to 3 N through 0.5 mm of plastic each side (`sim/revb/magnets.py`, N35, not measured). They drop into pockets beside the screws from below and the board keeps them in. Every magnet's north pole must face the USB-C side, or cases push apart. They sit about 8 mm from the nearest 400 V pad. Price and supplier not looked up; JLCPCB does not fit them.

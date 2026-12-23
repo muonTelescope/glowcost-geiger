@@ -62,13 +62,13 @@ for (e, c), dy in zip(zip((.5, .8, 1.2, 2.), RAMP), (0, 0, 0, 5)): x = [0, .8, 1
 a.set(title="Beta particles still counted behind a PETG wall (Geant4)", xlabel="wall thickness (mm)", ylabel="% of a bare tube", ylim=(-6, 112), xlim=(-.05, 2.75)); save(f, "beta")
 
 # light
-J = {k: json.load(open(f"{k}_light.json")) for k in ("base", "final4")}; V = ("front", "top", "back"); sp = lambda p: np.std(p[2:-2]) / np.mean(p[2:-2])      # the same middle 116 mm as light.py
+J = {k: json.load(open(f"{k}_light.json")) for k in ("base", "final5")}; V = ("front", "top", "back"); sp = lambda p: np.std(p[2:-2]) / np.mean(p[2:-2])      # the same middle 116 mm as light.py
 f, ax = plt.subplots(1, 3, figsize=(10, 3.5), sharey=True)
 for a, k, n in zip(ax, range(3), V):
-    for p, c, l in ((J["final4"]["equal"][k], O, "all lights equal"), (J["final4"][n], B, "tuned per light")): p = np.array(p); a.plot(np.arange(len(p)) - (len(p) - 1) / 2, p / p.mean(), color=c, label=f"{l}")
+    for p, c, l in ((J["final5"]["equal"][k], O, "all lights equal"), (J["final5"][n], B, "tuned per light")): p = np.array(p); a.plot(np.arange(len(p)) - (len(p) - 1) / 2, p / p.mean(), color=c, label=f"{l}")
     a.set(title=n.capitalize(), xlabel="mm along the case", ylim=(0, 2.5))
 ax[0].set_ylabel("brightness / average"); ax[0].legend(fontsize=9); save(f, "light-profile")
-f, a = fig(w=8, h=3.6); G = [("First case, 28 lights", [sp(p) for p in J["base"]["equal"]], O), ("Gem case, 42 lights", [sp(p) for p in J["final4"]["equal"]], B), ("The same, tuned per light", [sp(J["final4"][n]) for n in V], A)]
+f, a = fig(w=8, h=3.6); G = [("First case, 28 lights", [sp(p) for p in J["base"]["equal"]], O), ("Gem case, 42 lights", [sp(p) for p in J["final5"]["equal"]], B), ("The same, tuned per light", [sp(J["final5"][n]) for n in V], A)]
 for i, (l, y, c) in enumerate(G):
     x = np.arange(3) + (i - 1) * .26; a.bar(x, y, .24, color=c, label=l)
     for u, v in zip(x, y): a.annotate(f"{v:.2f}", (u, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)

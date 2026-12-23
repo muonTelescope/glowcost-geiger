@@ -77,8 +77,8 @@ if __name__ == "__main__":
     ln = collections.Counter(p["lcsc"] for p in PARTS if p["lcsc"]); name = {p["lcsc"]: p["val"] for p in PARTS}
     S = json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/jlc.json"))
     def price(k, q): t = {int(a): b for a, b in S[k]["price"].items()}; return t[max(x for x in t if x <= max(q, 1))]
-    ext = [k for k in ln if S[k]["cls"] == "ext"]
+    ext = [k for k in ln if S[k]["cls"] == "ext" and k not in ("C2915633", "C182321")]      # no fee for the hand-soldered clips; JLCPCB fits the nuts only on its Standard line, so solder them yourself
     print(f"{sum(ln.values())} placed parts, {len(ln)} different, {len(ext)} with a loading fee: " + ", ".join(name[k] for k in ext))
-    for b in (5, 100):
-        m = sum(price(k, n * b) * n for k, n in ln.items()); print(f"{b} boards: parts ${m:.2f} a board, loading ${1.55 * len(ext) / b:.2f} a board (at $1.55 a type)")
+    for b in (5, 10, 100):
+        m = sum(price(k, n * b) * n for k, n in ln.items()); print(f"{b} boards: parts ${m:.2f} a board, loading ${3.09 * len(ext) / b:.2f} a board (at $3.09 a type)")
     short = [name[k] for k, n in ln.items() if S[k]["stock"] < n * 100]; print("short for 100:", short or "none")
