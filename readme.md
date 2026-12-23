@@ -21,37 +21,39 @@ A 400 V Geiger counter board for one SBM-20 tube. It plugs into [Muon3](https://
 | I²C address | `0x2F` to `0x32` by solder links, or any other stored in flash |
 | Lights | 42 red LEDs, each set on its own over I²C or USB |
 | Board | 119 × 31.4 mm, 2 layers, black, parts on one side, made for JLCPCB |
-| Case | Clear PETG cover and tray, four M3 × 8 screws, magnets for tiling |
+| Case | Smooth lofted shell in clear PETG, 128.6 × 37.6 × 22.3 mm, two parts held by four M3 × 10 screws from below, keyholes to hang it, room for eight optional magnets |
 | Supply current | about 4 mA from 3.3 V at 400 V with no tube current (simulated, lights off, without the controller) |
-| Assembled board, quoted | $12.41 each for 5, $7.69 each for 10, before shipping, tube, case and nuts |
+| Assembled board, quoted | $12.41 each for 5, $7.69 each for 10, before shipping, tube and case |
 
 ## Gallery
 
-These are Blender Cycles renders. The cover is drawn from the sliced print file, bead by bead, with its gyroid infill. The tray is drawn as smooth plastic, so a real one will look hazier.
+> The case was just redesigned as a smooth lofted shell. New pictures are rendering; until they land, the ones below that show the case still show the earlier one.
 
-![Exploded view: screws, cover, tube, magnets, board, tray](docs/images/revb/exploded.jpg)
+These are Blender Cycles renders. Both plastic parts are drawn from the sliced print files, line by line. The hairline gaps left between the printed lines are what makes the plastic cloudy all the way through.
+
+![Exploded view: cover, tube, board, base with its magnets, screws](docs/images/revb/exploded.jpg)
 
 | | |
 |---|---|
 | ![Lit up in the dark](docs/images/revb/glow.jpg) Lit up | ![From above](docs/images/revb/glowtop.jpg) From above |
 | ![From the side](docs/images/revb/glowside.jpg) Side on | ![The USB-C end](docs/images/revb/glowend.jpg) The USB-C end |
-| ![Lights at different levels](docs/images/revb/glowlevels.jpg) Lights set to different levels | ![Three counters tiled](docs/images/revb/tiled.jpg) Three tiled side by side |
+| ![Lights at different levels](docs/images/revb/glowlevels.jpg) Lights set to different levels | ![Three counters side by side](docs/images/revb/tiled.jpg) Three side by side |
 | ![The board with its tube](docs/images/revb/open.jpg) Board and tube, case off | ![The board alone](docs/images/revb/board.jpg) Board alone |
 | ![Close-up of the parts](docs/images/revb/detail.jpg) Close-up | ![The underside](docs/images/revb/bottom.jpg) Underside of the bare board, with boxes for the address and serial number |
-| ![The underside with the tray fitted](docs/images/revb/underside.jpg) Underside with the tray fitted, which covers the clip pins | ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle, tray left out |
-| ![The printed infill](docs/images/revb/infill.jpg) Gyroid infill | |
+| ![The base with its keyholes](docs/images/revb/underside.jpg) The base: sunk screw heads, keyholes, and the magnets sealed inside | ![Cut through the middle](docs/images/revb/section.jpg) Cut through the middle |
+| ![The printed plastic up close](docs/images/revb/infill.jpg) The printed plastic up close | |
 
 ### On a wall
 
-Sixty-four counters in a 51 cm square, in blocks of four turned a quarter from one block to the next. Sixty-three I²C cables join them port to port in a single chain, and one lead runs down the wall to the Muon3 station. The lights draw the track of a muon crossing the piece.
+Forty-eight counters in a 54 cm square, in blocks of three turned a quarter from one block to the next, each hung on two screws. Forty-seven I²C cables join them port to port in a single chain, and one lead runs down the wall to the Muon3 station. The lights draw the track of a muon crossing the piece.
 
-![Sixty-four counters on a gallery wall](docs/images/revb/gallery.jpg)
+![Forty-eight counters on a gallery wall](docs/images/revb/gallery.jpg)
 
 | The room | Close up |
 |---|---|
 | ![The piece in a dim gallery](docs/images/revb/galleryroom.jpg) | ![Cables between the counters](docs/images/revb/galleryclose.jpg) |
 
-This is a picture, not a tested build. By a rough estimate one chain of 64 is too much for a single I²C bus (about 1 nF against the 400 pF allowed) and for thin cable carrying all the 3.3 V supply. A real one would need about four chains of 16 behind an I²C switch, power fed in at several points, and addresses set by software.
+This is a picture, not a tested build. By a rough estimate one chain of 48 is too much for a single I²C bus (about 0.75 nF against the 400 pF allowed) and for thin cable carrying all the 3.3 V supply. A real one would need about three chains of 16 behind an I²C switch, power fed in at several points, and addresses set by software.
 
 ## How it works
 
@@ -93,12 +95,12 @@ flowchart LR
 
 ## Board
 
-The parts sit in two strips beside the tube: the 400 V supply on one side, the controller and ports on the other. The lights run round both. Everything above 60 V stays on the top copper. The only exceptions are the two pins of the plus clip, which the tray covers.
+The parts sit in two strips beside the tube: the 400 V supply on one side, the controller and ports on the other. The lights run round both. Everything above 60 V stays on the top copper. The only exceptions are the two pins of the plus clip, which the base covers.
 
 | Check | Result |
 |---|---|
 | KiCad electrical rules (schematic) | 0 violations |
-| Netlist against the parts list | 263 pins, 0 differ |
+| Netlist against the parts list | 259 pins, 0 differ |
 | KiCad design rules (board) | 0 errors, 0 warnings, 0 unrouted |
 | Nearest part to the tube's shell | 1.64 mm |
 
@@ -120,7 +122,7 @@ The silkscreen has the revision, date, maker and lab, the muon telescope logo, a
 | Noise from the supply into the tube | 2D field solver | [sim/revb/couple2.py](sim/revb/couple2.py) |
 | Tube sensitivity and beta absorption | Geant4 | [sim/tube](sim/tube/README.md) |
 | Ionisation inside the tube | Geant4, every step kept | [sim/tube/tracks.sh](sim/tube/tracks.sh) |
-| Magnet field, electric field, board temperature | Field and heat solvers | [sim/revb/fields.py](sim/revb/fields.py) |
+| Electric field, board temperature | Field and heat solvers | [sim/revb/fields.py](sim/revb/fields.py) |
 | Light through the printed case | Blender Cycles | [cad/revb/light.py](cad/revb/light.py) |
 | Control loop and whole firmware | Supply model and chip emulator | [firmware/revb/test](firmware/revb/test) |
 
@@ -212,16 +214,6 @@ The ion pairs of 180 counts together, 60 of each kind:
 
 ![Where 180 counts ionised the gas](docs/images/revb/ionpairs.jpg)
 
-### Magnets
-
-Field lines of the magnets where two counters meet, with the cases hidden. Orange is above 100 mT, yellow 30 to 100, green 10 to 30, blue below 10.
-
-![Field lines around the magnets of two tiled counters](docs/images/revb/magfield.jpg)
-
-![Magnetic field of two facing magnets](docs/images/revb/sim-magnet-field.png)
-
-**The magnets should not affect counting.** The field is at most 3.2 mT on the tube's axis, and that is near its ends. A 1 MeV electron there would curve with a radius of about 1.5 m, inside a tube 10 mm wide.
-
 ### Electric field and switching noise
 
 The strongest field in the open air is about 250 V per mm, roughly a twelfth of what breaks air down. The calculation treats the parts as long smooth bars, so real corners see more.
@@ -234,19 +226,19 @@ The harmonics of the 20 kHz switching fall off steeply above about 1 MHz. This i
 
 ### Heat
 
-The board stays within 5 °C of the room, even with a fault holding the supply at full drive. The hottest parts are the controller, the USB regulator and the limiter diode. The model spreads each part's heat through the copper and loses it to still air through the case. Part powers are estimates from data sheets and the circuit simulation.
+The board stays within 6 °C of the room, even with a fault holding the supply at full drive. The hottest parts are the controller, the USB regulator and the limiter diode. The model spreads each part's heat through the copper and loses it to still air through the case. Part powers are estimates from data sheets and the circuit simulation.
 
 ![Board temperature in three situations](docs/images/revb/sim-heat.png)
 
 ### Light
 
-Every light was traced on its own through the sliced plastic. That guided the change from a single row of 28 to a ring of 42, and gives a brightness for each light that evens out the glow.
+Every light was traced on its own through the sliced plastic. The lights show as separate dots with a soft glow round them, not as one even band. The same study gives a brightness for each light that evens the glow out a little.
 
-![Unevenness of the glow for each design](docs/images/revb/sim-light-evenness.png)
+![Unevenness of the glow, front, top and back](docs/images/revb/sim-light-evenness.png)
 
 ![Brightness along the case](docs/images/revb/sim-light-profile.png)
 
-About 80 % of each light's glow lands within 8 mm of it, so patterns along the case stay readable. Tuning costs brightness: lights run at about 38 % on average. The study assumes ideal clear plastic, so use it to compare designs, not to predict a real print.
+About 96 % of each light's glow lands within 8 mm of it, so patterns along the case stay sharp. Tuning costs brightness: lights then run at about 25 % on average. How cloudy a real print comes out is a guess here, so use this to compare designs, not to predict a print.
 
 <details><summary>Raw light map: front, top and back</summary>
 
@@ -254,18 +246,16 @@ About 80 % of each light's glow lands within 8 mm of it, so patterns along the c
 
 </details>
 
-Sanding the outside should blend the dots into one band. This comparison shows an earlier version of the case:
-
-![Clear and frosted cases compared](docs/images/revb/frosted-compare.jpg)
-
 ## Case
 
-- **Two clear PETG prints:** a one-piece cover cut like a gem, and a shallow tray that covers the 400 V pins underneath. Never power the board without the tray. About 26 g and 1 h 26 min on a Prusa CORE One, with no supports.
-- **Assembly:** four M3 × 8 screws go in from the top, through nuts soldered to the board, and bite into the tray.
-- **Tiling:** the USB-C port sits level with the board edge, so cases meet flat. Four 4 × 2 mm disc magnets hold cases together. All north poles must face the USB-C side, or the cases push apart.
-- **Fit:** 129 pairs of parts checked in CAD, no overlaps. The gap between the tube and the cover is about 0.9 mm, so keep wires and tools away from the opening.
+- **Two thin clear PETG shells**, lofted in SolidCraft through 15 cross-sections: slim along the tube, fuller over the clips and the USB port. Both print the way they stand, without supports, in 33 g and 1 h 8 min on a Prusa CORE One. The solid box before it took 71 g and 2 h 28 min. Expect cloudy plastic, not glass: light scatters at every printed line.
+- **Assembly:** the board lies in the base and the cover drops straight down over the tube. Four M3 × 10 socket head screws go in from below, their heads sunk 0.4 mm inside the base. They pass through the board and cut their own thread 6.6 mm into the cover, so the top has no screw holes. No nuts.
+- **Opening it:** unplug, wait 5 seconds, then undo the four screws. Outside its box the powered board is for bench testing by someone qualified only.
+- **Hanging it:** two keyholes in the base, 50 mm apart, fit screws with heads up to 7 mm across and 2.5 mm thick. The slots run four ways, so the case hangs along or upright.
+- **Magnets, if you want them:** the base has eight closed pockets for 5 × 3 mm disc magnets, 0.6 mm above the underside. Print [case-print-magnets.3mf](cad/revb/case-print-magnets.3mf), which pauses at 3.8 mm so you can drop them in, neighbours facing opposite ways. A dab of glue stops the nozzle from pulling one out. By calculation, each N42 magnet holds about 2.8 N on thick flat steel, and the counter weighs about 0.5 N; thin or painted sheet holds less. The field at the tube is at most 7 mT, far too weak to affect counting. Without magnets, print the plain file and the pockets close up empty.
+- **Fit:** 129 pairs of parts checked in CAD, no overlaps. The gap between the tube and the cover is only about 0.6 mm at the ribs, so keep wires and tools away from the opening.
 
-Print [case-print.3mf](cad/revb/case-print.3mf). For CAD, use [cradle.step](cad/revb/cradle.step), [base.step](cad/revb/base.step) or the [SolidCraft file](cad/revb/geiger-revb.sc).
+Print [case-print.3mf](cad/revb/case-print.3mf), or the magnet version above. For CAD, use [cradle.step](cad/revb/cradle.step), [base.step](cad/revb/base.step) or the [SolidCraft file](cad/revb/geiger-revb.sc).
 
 ## Firmware
 
@@ -282,7 +272,7 @@ High voltage is off after every reset. To turn it on, write 1 to register `0x03`
 
 ## Cost
 
-Quoted by JLCPCB on 2026-12-23 from the files `pcb/revb/export.sh` makes: black boards, lead-free finish, both fuse clips soldered by hand. Shipping, tax, tubes, cases, screws and magnets are extra.
+Quoted by JLCPCB on 2026-12-23 from the files `pcb/revb/export.sh` makes: black boards, lead-free finish, both fuse clips soldered by hand. Shipping, tax, tubes, cases and screws are extra.
 
 | | 5 boards | 10 boards |
 |---|---|---|
@@ -290,19 +280,19 @@ Quoted by JLCPCB on 2026-12-23 from the files `pcb/revb/export.sh` makes: black 
 | Parts | $14.10 | $24.64 |
 | Loading fees (8 part types) | $24.72 | $24.72 |
 | Setup, stencil and soldering | $16.24 | $18.62 |
-| **Economic, you solder the four nuts** | **$62.06, $12.41 each** | **$76.88, $7.69 each** |
-| **Standard, everything fitted** | **$106.52, $21.30 each** | **$124.82, $12.48 each** |
+| **Total, Economic assembly** | **$62.06, $12.41 each** | **$76.88, $7.69 each** |
 
-JLCPCB only fits the M3 nuts on its dearer Standard line, so four nuts a board add $44 to $48 an order. Loose nuts are about $0.05 each. Economic takes 2 to 3 days to assemble and Standard 4 to 5, after 3 days for the boards. Black costs nothing extra. For 100 boards there is no quote; part prices suggest $3 to $5 each.
+Assembly takes 2 to 3 days after 3 days for the boards. Black costs nothing extra. For 100 boards there is no quote; part prices suggest $3 to $5 each.
+
+The quote was made just before the case nuts were dropped from the design, with the nuts left out of the order. The parts and board size are the same, with four plain screw holes where the nuts were, but the new files have not been quoted again.
 
 ## Before you build one
 
 1. **Measure your tubes and try two clips.** The clips are made for 6.35 mm fuses and the tube's caps are 6.5 mm. The SBM-20U has no cap on one end and won't fit.
 2. **Print one case** and check it on a tube. The tightest gaps are smaller than normal printing error.
-3. **Solder the four M3 nuts by hand**, or pay for Standard assembly (see Cost).
-4. **Bring up the first board with the clips empty** and a high-impedance probe.
-5. **Calibrate the voltage once per board.** Until then the tube could sit anywhere from about 387 to 414 V, or slightly wider with resistor tolerance.
-6. **Get your own USB ID** before giving boards away. The one in the firmware is for private testing.
+3. **Bring up the first board with the clips empty** and a high-impedance probe.
+4. **Calibrate the voltage once per board.** Until then the tube could sit anywhere from about 387 to 414 V, or slightly wider with resistor tolerance.
+5. **Get your own USB ID** before giving boards away. The one in the firmware is for private testing.
 
 All known risks are listed in the [design plan](docs/rev-b-plan.md#open-risks).
 
@@ -324,6 +314,7 @@ pcb/revb/check.sh             # schematic, electrical rules, netlist
 pcb/revb/route.sh             # place, route and check the board
 pcb/revb/export.sh            # Gerbers, parts list and placement file for JLCPCB
 pcb/revb/silk.sh              # reprint the silkscreen and check the board
+pcb/revb/pictures.sh          # redraw the board and schematic pictures
 cad/revb/check.sh             # build the case and look for clashes
 cad/revb/slice.sh             # slice it
 cad/revb/render.sh            # redraw the renders

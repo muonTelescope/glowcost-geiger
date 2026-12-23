@@ -4,7 +4,6 @@
 (lib (name "Connector_Generic_MountingPin") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Connector_Generic_MountingPin.kicad_sym") (options "") (descr ""))
 (lib (name "Device") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Device.kicad_sym") (options "") (descr ""))
 (lib (name "Jumper") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Jumper.kicad_sym") (options "") (descr ""))
-(lib (name "Mechanical") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Mechanical.kicad_sym") (options "") (descr ""))
 (lib (name "Regulator_Linear") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Regulator_Linear.kicad_sym") (options "") (descr ""))
 (lib (name "Transistor_BJT") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Transistor_BJT.kicad_sym") (options "") (descr ""))
 (lib (name "Transistor_FET") (type "KiCad") (uri "${KICAD10_SYMBOL_DIR}/Transistor_FET.kicad_sym") (options "") (descr ""))

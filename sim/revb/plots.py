@@ -62,17 +62,17 @@ for (e, c), dy in zip(zip((.5, .8, 1.2, 2.), RAMP), (0, 0, 0, 5)): x = [0, .8, 1
 a.set(title="Beta particles still counted behind a PETG wall (Geant4)", xlabel="wall thickness (mm)", ylabel="% of a bare tube", ylim=(-6, 112), xlim=(-.05, 2.75)); save(f, "beta")
 
 # light
-J = {k: json.load(open(f"{k}_light.json")) for k in ("base", "final5")}; V = ("front", "top", "back"); sp = lambda p: np.std(p[2:-2]) / np.mean(p[2:-2])      # the same middle 116 mm as light.py
+J = {k: json.load(open(f"{k}_light.json")) for k in ("box",)}; V = ("front", "top", "back"); sp = lambda p: np.std(p[2:-2]) / np.mean(p[2:-2])      # the same middle 116 mm as light.py
 f, ax = plt.subplots(1, 3, figsize=(10, 3.5), sharey=True)
 for a, k, n in zip(ax, range(3), V):
-    for p, c, l in ((J["final5"]["equal"][k], O, "all lights equal"), (J["final5"][n], B, "tuned per light")): p = np.array(p); a.plot(np.arange(len(p)) - (len(p) - 1) / 2, p / p.mean(), color=c, label=f"{l}")
-    a.set(title=n.capitalize(), xlabel="mm along the case", ylim=(0, 2.5))
-ax[0].set_ylabel("brightness / average"); ax[0].legend(fontsize=9); save(f, "light-profile")
-f, a = fig(w=8, h=3.6); G = [("First case, 28 lights", [sp(p) for p in J["base"]["equal"]], O), ("Gem case, 42 lights", [sp(p) for p in J["final5"]["equal"]], B), ("The same, tuned per light", [sp(J["final5"][n]) for n in V], A)]
+    for p, c, l in ((J["box"]["equal"][k], O, "all lights equal"), (J["box"][n], B, "tuned per light")): p = np.array(p); a.plot(np.arange(len(p)) - (len(p) - 1) / 2, p / p.mean(), color=c, label=f"{l}")
+    a.set(title=n.capitalize(), xlabel="mm along the case", ylim=(0, 5.8))
+ax[0].set_ylabel("brightness / average"); ax[0].legend(fontsize=9, loc="upper left", ncol=2, columnspacing=1); save(f, "light-profile")
+f, a = fig(w=8, h=3.6); G = [("All lights equal", [sp(p) for p in J["box"]["equal"]], B), ("Tuned per light", [sp(J["box"][n]) for n in V], A)]
 for i, (l, y, c) in enumerate(G):
     x = np.arange(3) + (i - 1) * .26; a.bar(x, y, .24, color=c, label=l)
     for u, v in zip(x, y): a.annotate(f"{v:.2f}", (u, v), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=9)
-print("spread", [(g[0], [round(float(v), 2) for v in g[1]]) for g in G]); a.set_xticks(range(3), [v.capitalize() for v in V]); a.grid(axis="x", visible=False); a.set(title="Unevenness along the case (lower is better)", ylabel="spread / average", ylim=(0, 1.05)); a.legend(loc="upper right", ncol=1, fontsize=9, bbox_to_anchor=(1.0, 1.02)); a.set_xlim(-.5, 3.3); save(f, "light-evenness")
+print("spread", [(g[0], [round(float(v), 2) for v in g[1]]) for g in G]); a.set_xticks(range(3), [v.capitalize() for v in V]); a.grid(axis="x", visible=False); a.set(title="Unevenness along the case (lower is better)", ylabel="spread / average", ylim=(0, 1.4)); a.legend(loc="upper right", ncol=1, fontsize=9, bbox_to_anchor=(1.0, 1.02)); a.set_xlim(-.5, 2.5); save(f, "light-evenness")
 
 # how many ion pairs start a count
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
@@ -84,9 +84,6 @@ a.set_xscale("log"); a.set(title="Ion pairs left in the gas by one count (Geant4
 # fields and heat
 Z = np.load("fields.npz"); BLUE = LinearSegmentedColormap.from_list("b", ["#ffffff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]); HEAT = LinearSegmentedColormap.from_list("o", ["#fff4ec", "#fbc3a0", "#f47230", "#b8410c", "#6b2203"])
 def bar(f, m, a, t, **k): c = f.colorbar(m, ax=a, shrink=.85, pad=.02, **k); c.set_label(t); c.outline.set_visible(False); return c
-f, a = fig(h=4.6); y, z = Z["mag_y"], Z["mag_z"]; m = a.pcolormesh(y, z, Z["mag_b"] * 1e3, norm=LogNorm(1, 1000), cmap=BLUE, rasterized=True); a.streamplot(y, z, Z["mag_by"], Z["mag_bz"], color=INK, linewidth=.6, arrowsize=.7, density=1.3); a.axvline(15.7, color=O, lw=1.5, ls=(0, (4, 3))); a.annotate("where two cases meet", (15.7, 10.2), xytext=(6, 0), textcoords="offset points", fontsize=9, va="center", bbox=dict(fc="white", ec="none", pad=1.5))
-for c in (14.15, 17.25): a.add_patch(plt.Rectangle((c - 1, .1), 2, 4, fc="none", ec=INK, lw=1.5))
-c = bar(f, m, a, "mT"); c.set_ticks([1, 10, 100, 1000], labels=["1", "10", "100", "1000"]); a.set_aspect("equal"); a.grid(False); a.set(title="Magnetic field of two facing magnets (cut through their middle)", xlabel="mm across the cases", ylabel="mm above the board", xlim=(5, 26), ylim=(-6, 11)); save(f, "magnet-field")
 f, a = fig(h=5.4); y, z = Z["el_y"], Z["el_z"]; m = a.pcolormesh(y, z, Z["el_e"].T, norm=LogNorm(1, 400), cmap=BLUE, rasterized=True); a.contour(y, z, Z["el_u"].T, levels=[50, 100, 150, 200, 250, 300, 350], colors=INK, linewidths=.5)
 a.add_patch(plt.Rectangle((-15.7, -1.6), 31.4, 1.6, fc="none", ec=MUTE, lw=1)); a.add_patch(plt.Circle((0, 6.9), 5.05, fc="none", ec=INK, lw=2)); a.add_patch(plt.Circle((0, 6.9), .75, fc=INK)); a.add_patch(plt.Rectangle((-8.5, 0), 2.5, .4, fc=O, ec="none"))
 for t, p, q in (("anode rod, 400 V", (0, 6.9), (6.5, 16)), ("tube shell, 0 V", (-3.6, 10.5), (-14, 16)), ("400 V pads", (-7.3, .3), (-14.8, 6)), ("board", (12, -.8), (11, -5.5))): a.annotate(t, p, xytext=q, fontsize=9, arrowprops=dict(arrowstyle="-", color=INK, lw=.8), bbox=dict(fc="white", ec="none", pad=1.5))

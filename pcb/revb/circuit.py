@@ -48,7 +48,6 @@ add("U2", "Regulator_Linear:XC6206PxxxMR", "Package_TO_SOT_SMD:SOT-23-3", "XC620
 for ref, n in (("C11", "LDO_IN"), ("C12", "3V3")): add(ref, "Device:C", CAP["1u"][0], "1u", CAP["1u"][1], {1: n, 2: "GND"}, g)
 add("Q2", "Transistor_FET:AO3401A", "Package_TO_SOT_SMD:SOT-23", "AO3401A", "C15127", {1: "VBUS", 2: "3V3", 3: "3V3_MUON"}, g)
 add("J6", "Connector_Generic:Conn_01x06", "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical", "TC2030-NL", "", {1: "3V3", 2: "SDA", 4: "SCL", 5: "GND", 6: "PULSE_OUT"}, "mcu")      # programming, no part fitted. 3V3, SWDIO, SWCLK and GND sit where a Tag-Connect SWD cable has them
-for i in range(4): add(f"H{i + 1}", "Mechanical:MountingHole_Pad", "revb:SMTSO-M3", "M3 nut", "C2915633", {1: "GND"}, "power")      # the case screws into these from above
 
 g = "hv"      # sim/revb: 3-level boost multiplier. Drive is AC coupled, so a stuck pin gives one pulse, not a burnt inductor.
 add("F1", "Device:Polyfuse", "Fuse:Fuse_1206_3216Metric", "nSMD010", "C70065", {1: "3V3", 2: "HV_VIN"}, g); c("22u", "HV_VIN", "GND", g)
@@ -77,7 +76,7 @@ if __name__ == "__main__":
     ln = collections.Counter(p["lcsc"] for p in PARTS if p["lcsc"]); name = {p["lcsc"]: p["val"] for p in PARTS}
     S = json.load(open(os.path.dirname(os.path.abspath(__file__)) + "/jlc.json"))
     def price(k, q): t = {int(a): b for a, b in S[k]["price"].items()}; return t[max(x for x in t if x <= max(q, 1))]
-    ext = [k for k in ln if S[k]["cls"] == "ext" and k not in ("C2915633", "C182321")]      # no fee for the hand-soldered clips; JLCPCB fits the nuts only on its Standard line, so solder them yourself
+    ext = [k for k in ln if S[k]["cls"] == "ext" and k != "C182321"]      # no fee for the hand-soldered clips
     print(f"{sum(ln.values())} placed parts, {len(ln)} different, {len(ext)} with a loading fee: " + ", ".join(name[k] for k in ext))
     for b in (5, 10, 100):
         m = sum(price(k, n * b) * n for k, n in ln.items()); print(f"{b} boards: parts ${m:.2f} a board, loading ${3.09 * len(ext) / b:.2f} a board (at $3.09 a type)")

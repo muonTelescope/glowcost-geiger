@@ -1,5 +1,5 @@
 # Cycles renders of the Rev B Geiger board (run on chimera through render.sh):
-#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom, underside (studio light), ionize, ionpairs, magfield (simulation results), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit), gallery, galleryroom, galleryclose (64 of them as a wall piece)
+#   blender -b --factory-startup --python render.py -- DIR OUT VIEW [scale] [samples]        views: hero, tiled, open, exploded, section, infill, board, detail, bottom, underside (studio light), ionize, ionpairs (simulation results), glow, glowside, glowtop, glowlevels, glowend (dim light, LEDs lit), gallery, galleryroom, galleryclose (48 of them as a wall piece)
 # DIR: board.glb (kicad-cli, origin on the tube axis), beads.npz and beads_cut.npz (the sliced case, beads.py), t_*.stl (tube parts). Millimetres in, metres in Blender. x along the tube, + end at +x, 400 V side at -y, board underside at z = 0.
 import bpy, bmesh, json, math, os, sys, time
 T0 = time.time()
@@ -9,16 +9,15 @@ bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.ren
 for t in ("OPTIX", "CUDA", "METAL"):
     try: pr.compute_device_type = t; pr.get_devices(); [setattr(d, "use", True) for d in pr.devices]; sc.cycles.device = "GPU"; break
     except Exception as e: print(t, e)
-ART = VIEW.startswith("gallery"); GLOW = ART or VIEW.startswith("glow"); DIM = GLOW or VIEW in ("ionize", "ionpairs", "magfield"); sc.cycles.max_bounces = 64; sc.cycles.transmission_bounces = 64; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+ART = VIEW.startswith("gallery"); GLOW = ART or VIEW.startswith("glow"); DIM = GLOW or VIEW in ("ionize", "ionpairs"); sc.cycles.max_bounces = 256; sc.cycles.transmission_bounces = 256; sc.cycles.transparent_max_bounces = 32; sc.cycles.sample_clamp_indirect = 8; sc.cycles.samples = SAMP; sc.cycles.use_denoising = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
 def mat(n, c, r=.5, m=0., al=1., coat=0., trans=0., emit=0.):
     x = bpy.data.materials.new(n); x.use_nodes = True; b = x.node_tree.nodes["Principled BSDF"]
     for k, v in (("Base Color", (*c, 1)), ("Roughness", r), ("Metallic", m), ("Alpha", al), ("Coat Weight", coat), ("Transmission Weight", trans)): b.inputs[k].default_value = v
     if emit: b.inputs["Emission Color"].default_value = (*c, 1); b.inputs["Emission Strength"].default_value = emit
     return x
-STEEL = mat("steel", (.60, .61, .62), .26, 1); NICKEL = mat("nickel", (.78, .77, .74), .22, 1); BROWN = mat("bakelite", (.13, .035, .012), .32, 0, 1, .4); GLASS = mat("glass", (.75, .85, .82), .08, 0, 1, 0, .8); GAS = mat("gas", (.95, .55, .30), .5, 0, .10)
-PETG = mat("petg", (.965, .98, .985), .06, 0, 1, 0, 1); PETG.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # clear plastic; the haze comes from the real beads and air gaps, not from this material
-SANDED = mat("sanded", (.965, .98, .985), max(FROST, .06), 0, 1, 0, 1); SANDED.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # FROST: roughness of the outside faces only, as if sanded; 0 = as printed
-SCREW = mat("screw", (.55, .55, .56), .25, 1); TIN = mat("solder", (.80, .81, .82), .28, 1)
+STEEL = mat("steel", (.60, .61, .62), .26, 1); NICKEL = mat("nickel", (.78, .77, .74), .22, 1); BROWN = mat("bakelite", (.13, .035, .012), .32, 0, 1, .4); GLASS = mat("glass", (.75, .85, .82), .08, 0, 1, 0, .8); SCREW = mat("screw", (.55, .55, .56), .25, 1); GAS = mat("gas", (.95, .55, .30), .5, 0, .10)
+PETG = mat("petg", (.965, .98, .985), float(os.environ.get("ROUGH", .4)), 0, 1, 0, 1); PETG.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # the walls of the gaps between the beads: rough, as melted plastic leaves them. 0.4 is chosen by eye to look like printed PETG, not measured
+SANDED = mat("sanded", (.965, .98, .985), max(FROST, .1), 0, 1, 0, 1); SANDED.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # the outer skin, glossier, so the layer lines show. FROST: rougher, as if sanded
 def mesh(n, V, F, m, smooth=True):
     me = bpy.data.meshes.new(n); me.from_pydata([[c * mm for c in v] for v in V], [], F); me.materials.append(m); me.validate(); o = bpy.data.objects.new(n, me); sc.collection.objects.link(o)
     if smooth: [setattr(p, "use_smooth", True) for p in me.polygons]
@@ -26,12 +25,12 @@ def mesh(n, V, F, m, smooth=True):
 def stl(n, m, dz=0):
     bpy.ops.wm.stl_import(filepath=f"{DIR}/{n}.stl", global_scale=mm); o = bpy.context.selected_objects[0]; o.name = n; o.data.materials.clear(); o.data.materials.append(m); o.location.z = (ZT + dz) * mm; bpy.context.view_layer.objects.active = o
     bpy.ops.object.shade_auto_smooth(angle=math.radians(35)); return o
-def printed(dz=0, cut=False):      # the sliced case, bead by bead (beads.py), as printed: board side down
+def printed(dz=0, cut=False, part="beads", low=0):      # a sliced part, bead by bead (beads.py), as printed: the gaps between the beads make it cloudy; low = its underside below the top of the board
     import numpy as np
-    d = np.load(f"{DIR}/beads{'_cut' if cut else ''}.npz"); v = d["v"] * mm; f = d["f"]; a, b, c = (v[f[:, i]] for i in range(3)); e = v[f[:, 3]]; vol = (np.einsum("ij,ij->i", a, np.cross(b, c)) + np.einsum("ij,ij->i", a, np.cross(c, e))).sum() / 6
+    d = np.load(f"{DIR}/{part}{'_cut' if cut else ''}.npz"); v = d["v"] * mm; f = d["f"]; a, b, c = (v[f[:, i]] for i in range(3)); e = v[f[:, 3]]; vol = (np.einsum("ij,ij->i", a, np.cross(b, c)) + np.einsum("ij,ij->i", a, np.cross(c, e))).sum() / 6
     if vol < 0: f = f[:, ::-1]
-    me = bpy.data.meshes.new("case"); n = len(f); me.vertices.add(len(v)); me.vertices.foreach_set("co", v.astype(np.float32).ravel()); me.loops.add(4 * n); me.loops.foreach_set("vertex_index", f.astype(np.int32).ravel()); me.polygons.add(n); me.polygons.foreach_set("loop_start", np.arange(0, 4 * n, 4, dtype=np.int32)); me.polygons.foreach_set("use_smooth", np.ones(n, bool)); me.materials.append(PETG); me.materials.append(SANDED); me.polygons.foreach_set("material_index", (d["outer"] & (FROST > 0)).astype(np.int32)); me.update(calc_edges=True)
-    o = bpy.data.objects.new("case", me); o.location.z = (ZB + dz) * mm; sc.collection.objects.link(o); print("case", n, "quads", round(abs(vol) * 1e9), "mm3"); return o
+    me = bpy.data.meshes.new("case"); n = len(f); me.vertices.add(len(v)); me.vertices.foreach_set("co", v.astype(np.float32).ravel()); me.loops.add(4 * n); me.loops.foreach_set("vertex_index", f.astype(np.int32).ravel()); me.polygons.add(n); me.polygons.foreach_set("loop_start", np.arange(0, 4 * n, 4, dtype=np.int32)); me.polygons.foreach_set("use_smooth", np.ones(n, bool)); me.materials.append(PETG); me.materials.append(SANDED); me.polygons.foreach_set("material_index", (d["outer"]).astype(np.int32)); me.update(calc_edges=True)
+    o = bpy.data.objects.new("case", me); o.location.z = (ZB - low + dz) * mm; sc.collection.objects.link(o); print("case", n, "quads", round(abs(vol) * 1e9), "mm3"); return o
 def sheet(n, prof, x0, x1, t, m):      # bent sheet metal: profile in (y, z), extruded along x
     o = mesh(n, [(x, y, z) for y, z in prof for x in (x0, x1)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(prof) - 1)], m); s = o.modifiers.new("s", "SOLIDIFY"); s.thickness = t * mm; s.offset = 0; return o
 def tubecurve(n, P, r, m):
@@ -41,7 +40,21 @@ def clip(s):      # LS-601 fuse clip: base strip, two leaf springs that hold the
     J = [sheet("leaf", [(q * y, ZB + z) for y, z in prof], c - 3.3, c + 3.3, .4, NICKEL) for q in (1, -1)]
     for q in (1, -1): bpy.ops.mesh.primitive_cube_add(size=1, location=((c + 3.5 * q) * mm, 0, (ZB - 1.6) * mm)); o = bpy.context.object; o.scale = (.5 * mm, 1.4 * mm, 3.8 * mm); o.data.materials.append(NICKEL); J.append(o)
     return J
-def tray(dz=0): return stl("base", PETG, dz)
+def lathe(n, rows, x, y, z, m, close=True, seg=96):      # rows: (radius or f(angle), height), swept round z
+    V = [(x + r_ * math.cos(t), y + r_ * math.sin(t), z + (h(t) if callable(h) else h)) for r, h in rows for t in (2 * math.pi * i / seg for i in range(seg)) for r_ in ((r(t) if callable(r) else r),)]; k = len(rows)
+    F = [(seg * a + i, seg * a + (i + 1) % seg, seg * ((a + 1) % k) + (i + 1) % seg, seg * ((a + 1) % k) + i) for a in range(k if close else k - 1) for i in range(seg)]; o = mesh(n, V, F, m); o.data.shade_smooth()
+    bpy.context.view_layer.objects.active = o; [q.select_set(q == o) for q in sc.objects]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_auto_smooth(angle=math.radians(32)); return o
+def thread(z0, z1, rmin, rmax, step=.5 / 12):      # M3 x 0.5: one row every twelfth of a turn's rise, radius follows the 60 degree profile
+    def r(z): return lambda t: rmin + (rmax - rmin) * min(1, max(0, 1.25 * (1 - abs(2 * (((z / .5) - t / (2 * math.pi)) % 1) - 1)) - .1))
+    return [(r(z0 + step * i), z0 + step * i) for i in range(int(round((z1 - z0) / step)) + 1)]
+def screws(dz=0):      # four M3 x 10 socket head screws (DIN 912), from below into the cover, heads sunk in the base; dz moves them
+    for x, y in ((-44.6, 9.6), (44.6, 9.6), (-44.6, -9.6), (44.6, -9.6)):
+        zs = ZB - 3.4 + dz; knurl = lambda b: lambda t: b - .07 * abs(math.sin(24 * t)); hexa = lambda k: lambda t: k * 1.25 / math.cos((t % (math.pi / 3)) - math.pi / 6)
+        lathe("screw", [(.02, -10), (1.05, -10), (1.22, -9.8)] + thread(-9.75, -.35, 1.2, 1.47) + [(1.47, -.3), (1.47, 0), (2.55, 0), (2.72, .12), (knurl(2.75), .3), (knurl(2.75), 2.55), (2.72, 2.7), (2.5, 3.0), (1.62, 3.0), (hexa(1.0), 2.82), (hexa(1.0), 1.5), (.02, 1.15)], x, y, 0, SCREW, False, 192); o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.location = (0, 2 * y * mm, zs * mm)
+def base(dz=0, cut=False):
+    for x in (-36.5, -12, 12, 36.5):      # the eight optional magnets, sealed in while the base prints
+        for y in (-10, 10): bpy.ops.mesh.primitive_cylinder_add(radius=2.5 * mm, depth=3 * mm, vertices=64, location=(x * mm, y * mm, (ZB - 4.6 + dz) * mm)); o = bpy.context.object; o.data.materials.append(NICKEL); b = o.modifiers.new("b", "BEVEL"); b.width = .2 * mm; b.segments = 2; bpy.ops.object.shade_auto_smooth(angle=math.radians(35))
+    return printed(dz, cut, "base", 6.8)
 def board():
     old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=DIR + "/board.glb"); new = [o for o in bpy.data.objects if o not in old]
     MK = dict(mask=mat("mask", (.006, .006, .007), .30, 0, .84, .25), silk=mat("silk", (.88, .88, .85), .6), copper=mat("cu", (.95, .55, .35), .3, 1), pad=mat("tin", (.80, .81, .82), .28, 1), via=mat("viacu", (.95, .55, .35), .3, 1), body=mat("fr4", (.40, .42, .20), .7))
@@ -60,29 +73,11 @@ def board():
         cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.size = .5 * mm; cu.align_x = "CENTER"; o = bpy.data.objects.new("t", cu); o.location = (-5.4 * mm, (12.05 - .6 * i) * mm, (ZB + .805) * mm); sc.collection.objects.link(o); cu.materials.append(mat("mark2", (.45, .45, .45), .6)); new.append(o)
     c = (1., .035, .01); LED = json.load(open(DIR + "/leds.json"))
     for i, (x, y) in enumerate(() if ART else LED):      # the 42 red lights; "glowlevels" sets each to its own brightness (a comet running round the case), the rest show them all alike
-        d = (26 - i) % len(LED); on = 0. if VIEW == "magfield" else .008 + .992 * math.exp(-d / 5) if VIEW == "glowlevels" else (1. if GLOW else .4)
+        d = (26 - i) % len(LED); on = .008 + .992 * math.exp(-d / 5) if VIEW == "glowlevels" else (1. if GLOW else .4)
         bpy.ops.mesh.primitive_cube_add(size=1, location=(x * mm, y * mm, (ZB + .45) * mm)); o = bpy.context.object; o.scale = (1.06 * mm, .82 * mm, .62 * mm); o.data.materials.append(mat("led", c, .3, 0, 1, 0, 0, (60 if GLOW else 5) * on)); new.append(o)
         l = bpy.data.lights.new("led", "POINT"); l.color = c; l.energy = (.03 if GLOW else .0006) * on; l.shadow_soft_size = .4 * mm; q = bpy.data.objects.new("led", l); q.location = (x * mm, y * mm, (ZB + 1.1) * mm); sc.collection.objects.link(q)
     return new
 def tube(dz=0, gas=False): return [stl("t_" + n, m, dz) for n, m in (("Shell", STEEL), ("Anode", NICKEL), ("SealPlus", STEEL), ("SealMinus", STEEL), ("GlassPlus", GLASS), ("GlassMinus", GLASS), ("CollarPlus", BROWN), ("CollarMinus", BROWN), ("CapPlus", NICKEL), ("CapMinus", NICKEL)) + ((("Gas", GAS),) if gas else ())]
-def lathe(n, rows, x, y, z, m, close=True, seg=96):      # rows: (radius or f(angle), height), swept round z
-    V = [(x + r_ * math.cos(t), y + r_ * math.sin(t), z + (h(t) if callable(h) else h)) for r, h in rows for t in (2 * math.pi * i / seg for i in range(seg)) for r_ in ((r(t) if callable(r) else r),)]; k = len(rows)
-    F = [(seg * a + i, seg * a + (i + 1) % seg, seg * ((a + 1) % k) + (i + 1) % seg, seg * ((a + 1) % k) + i) for a in range(k if close else k - 1) for i in range(seg)]; o = mesh(n, V, F, m); o.data.shade_smooth()
-    bpy.context.view_layer.objects.active = o; [q.select_set(q == o) for q in sc.objects]; bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode="OBJECT"); bpy.ops.object.shade_auto_smooth(angle=math.radians(32)); return o
-def thread(z0, z1, rmin, rmax, step=.5 / 12):      # M3 x 0.5: one row every twelfth of a turn's rise, radius follows the 60 degree profile
-    def r(z): return lambda t: rmin + (rmax - rmin) * min(1, max(0, 1.25 * (1 - abs(2 * (((z / .5) - t / (2 * math.pi)) % 1) - 1)) - .1))
-    return [(r(z0 + step * i), z0 + step * i) for i in range(int(round((z1 - z0) / step)) + 1)]
-def screws(dz=0, nuts=True, bolts=True):      # M3 x 8 socket head screws (DIN 912) into the solder nuts; dz lifts the screws
-    for x, y in ((-44.6, 9.6), (44.6, 9.6), (-44.6, -9.6), (44.6, -9.6)):
-        if bolts:
-            zs = ZB + 4.0 + dz; knurl = lambda b: lambda t: b - .07 * abs(math.sin(24 * t)); hexa = lambda k: lambda t: k * 1.25 / math.cos((t % (math.pi / 3)) - math.pi / 6)
-            lathe("screw", [(.02, -8), (1.05, -8), (1.22, -7.8)] + thread(-7.75, -.35, 1.2, 1.47) + [(1.47, -.3), (1.47, 0), (2.55, 0), (2.72, .12), (knurl(2.75), .3), (knurl(2.75), 2.55), (2.72, 2.7), (2.5, 3.0), (1.62, 3.0), (hexa(1.0), 2.82), (hexa(1.0), 1.5), (.02, 1.15)], x, y, zs, SCREW, False, 192)
-        if nuts:
-            lathe("nut", [(2.0, -1.35), (2.05, -1.2), (2.05, 0), (2.7, 0), (2.8, .1), (2.8, 1.88), (2.68, 2.0), (1.68, 2.0)] + thread(-1.2, 1.85, 1.25, 1.52)[::-1] + [(1.65, -1.35)], x, y, ZB + .06, NICKEL, True, 144)
-            lathe("fillet", [(2.78, 0), (2.98, .02), (2.88, .07), (2.82, .16), (2.79, .32)], x, y, ZB + .05, TIN, False)
-def magnets(dz=0):      # four 4 x 2 mm discs beside the screws
-    for x in (-44.6, 44.6):
-        for y in (-14.15, 14.15): bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=2 * mm, depth=2 * mm, location=(x * mm, y * mm, (ZB + 2.1 + dz) * mm), rotation=(math.pi / 2, 0, 0)); bpy.context.object.data.materials.append(NICKEL)
 def studio(c, s, floor):
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; b = w.node_tree.nodes["Background"]; b.inputs[0].default_value = (.80, .84, .90, 1); b.inputs[1].default_value = .035 if DIM else .4; c = Vector(c) * mm
     bpy.ops.mesh.primitive_plane_add(size=30 * s, location=(c.x, c.y, floor * mm)); bpy.context.object.data.materials.append(mat("floor", (.10, .10, .11) if DIM else (.55, .56, .58), .35 if DIM else .5))
@@ -113,23 +108,11 @@ def ionisation(picks):      # Geant4 steps of whole counted events (sim/tube/tra
     me = bpy.data.meshes.new("pairs"); me.from_pydata([[(d[i] + v[i]) * mm for i in range(3)] for d in dots for v in v0], [], [[i + n * k for i in f] for k in range(len(dots)) for f in f0]); me.materials.append(mat("pair", (1., .85, .75), .5, 0, 1, 0, 0, 14)); o = bpy.data.objects.new("pairs", me); sc.collection.objects.link(o)
     if one: lines("drift", drift, .035, (1., .08, .35), 2.2)
     print("ion pairs", len(dots))
-def fieldlines():      # sim/revb/fields.py: lines from the north face of every magnet, coloured by strength; the file holds the + end, the - end is its mirror image
-    L = json.load(open(DIR + "/maglines.json")); K = [(1, (.10, .03, .55), 1.2), (3, (.02, .10, .9), 1.5), (10, (.0, .35, 1.), 1.5), (30, (.0, .75, .55), 1.3), (100, (.85, .75, .05), 1.4), (1e9, (1., .22, .02), 1.8)]      # up to mT, colour, glow
-    B_ = [[] for _ in K]
-    for l in L:
-        for s_ in (1, -1):
-            run, k0 = [], None
-            for x, y, z, b in l:
-                k = next(i for i, q in enumerate(K) if b * 1e3 <= q[0]); p = (s_ * x, y, z + ZB); run.append(p)
-                if k != k0 and k0 is not None: B_[k0].append(run); run = [p]
-                k0 = k
-            if len(run) > 1: B_[k0].append(run)
-    [lines(f"B{i}", [p for p in P if len(p) > 1], .055, K[i][1], K[i][2]) for i, P in enumerate(B_)]
-def gallery():      # 64 counters on a wall: 4 x 4 blocks of four, 125.6 mm square, turned a quarter from block to block and wired port to port in one chain
-    N, U, P = 4, 31.4, 125.6 + 4; S = N * P - 4; ZC = 1500; col = bpy.data.collections.new("one"); [(col.objects.link(o), sc.collection.objects.unlink(o)) for o in list(sc.collection.objects)]
+def gallery():      # 48 counters on a wall: 4 x 4 blocks of three, 129 mm square with the same 8 mm gap everywhere, turned a quarter from block to block and wired port to port in one chain
+    N, U, P = 4, 45.4, 128.6 + 8; S = N * P - 8; ZC = 1500; col = bpy.data.collections.new("one"); [(col.objects.link(o), sc.collection.objects.unlink(o)) for o in list(sc.collection.objects)]
     wall = Matrix.Translation((0, 0, ZC * mm)) @ Matrix.Rotation(math.pi / 2, 4, "X"); TOP = ZB + 4.25; YP = 13.55; cells = [(c if r % 2 == 0 else N - 1 - c, r) for r in range(N) for c in range(N)]      # local x right, y up, z out of the wall
-    def block(c, r, turn, up, side):      # the four counters of a block in chain order, and the ports they come in and go out by
-        R_ = Matrix.Translation(((c - (N - 1) / 2) * P, ((N - 1) / 2 - r) * P, 0)) @ Matrix.Rotation(turn * math.pi / 2, 4, "Z"); K = [R_ @ Matrix.Translation((0, (k - 1.5) * U * up, 0)) for k in range(4)]; ports, s_ = [], side
+    def block(c, r, turn, up, side):      # the three counters of a block in chain order, and the ports they come in and go out by
+        R_ = Matrix.Translation(((c - (N - 1) / 2) * P, ((N - 1) / 2 - r) * P, 0)) @ Matrix.Rotation(turn * math.pi / 2, 4, "Z"); K = [R_ @ Matrix.Translation((0, (k - 1) * U * up, 0)) for k in range(3)]; ports, s_ = [], side
         for m in K: ports.append((m @ Vector((30 * s_, YP, TOP)), m @ Vector((-30 * s_, YP, TOP)))); s_ = -s_
         return K, ports
     best = {None: (0, [])}      # shortest chain over every way of turning and entering the blocks
@@ -167,11 +150,11 @@ def gallery():      # 64 counters on a wall: 4 x 4 blocks of four, 125.6 mm squa
         return o
     BLACK = mat("panel", (.012, .012, .013), .5); PLASTER = mat("plaster", (.17, .165, .16), .85); nt = PLASTER.node_tree; tx = nt.nodes.new("ShaderNodeTexNoise"); tx.inputs["Scale"].default_value = 9; tx.inputs["Detail"].default_value = 9; bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .10; bp.inputs["Distance"].default_value = .004; co = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(co.outputs["Object"], tx.inputs["Vector"]); nt.links.new(tx.outputs["Fac"], bp.inputs["Height"]); nt.links.new(bp.outputs["Normal"], nt.nodes["Principled BSDF"].inputs["Normal"])
     FLOOR = mat("concrete", (.075, .073, .07), .22, 0, 1, .15); nt = FLOOR.node_tree; tx = nt.nodes.new("ShaderNodeTexNoise"); tx.inputs["Scale"].default_value = 2.2; tx.inputs["Detail"].default_value = 8; rp = nt.nodes.new("ShaderNodeMapRange"); rp.inputs["To Min"].default_value = .12; rp.inputs["To Max"].default_value = .38; co = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(co.outputs["Object"], tx.inputs["Vector"]); nt.links.new(tx.outputs["Fac"], rp.inputs["Value"]); nt.links.new(rp.outputs["Result"], nt.nodes["Principled BSDF"].inputs["Roughness"])
-    box("panel", 0, 8.3, ZC, S + 22, 8, S + 22, BLACK, 1.5); W = 31; plane = lambda n, loc, rot, m, s: (bpy.ops.mesh.primitive_plane_add(size=s, location=loc, rotation=rot), setattr(bpy.context.object, "name", n), bpy.context.object.data.materials.append(m))      # panel stands 18 mm off the wall
+    box("panel", 0, 9.4, ZC, S + 22, 8, S + 22, BLACK, 1.5); W = 31; plane = lambda n, loc, rot, m, s: (bpy.ops.mesh.primitive_plane_add(size=s, location=loc, rotation=rot), setattr(bpy.context.object, "name", n), bpy.context.object.data.materials.append(m))      # panel stands 18 mm off the wall
     plane("wall", (0, W * mm, 2.4), (math.pi / 2, 0, 0), PLASTER, 12); plane("floor", (0, 0, 0), (0, 0, 0), FLOOR, 16); plane("side", (-2.9, 0, 2.4), (math.pi / 2, 0, math.pi / 2), PLASTER, 12); box("skirting", 0, W - 6, 45, 12000, 12, 90, BLACK)
     WOOD = mat("oak", (.16, .085, .04), .45); box("seat", 520, -1150, 425, 1300, 380, 50, WOOD, 6); [box("leg", 520 + q * 520, -1150, 200, 40, 340, 400, BLACK, 2) for q in (-1, 1)]
     box("station", x0 + 1, W - 22, 250, 74, 44, 46, BLACK, 4); box("card", S / 2 + 210, W - 3, ZC - 150, 150, 5, 100, mat("card", (.62, .61, .58), .8), .6)
-    for t, y, z in (("GLOWCOST GEIGER", 30, 9.5), ("64 Geiger counters, one I2C chain", 14, 6.0), ("Each light is a count.", 4, 6.0), ("GSU NPG   2026", -32, 5.0)):
+    for t, y, z in (("GLOWCOST GEIGER", 30, 9.5), ("48 Geiger counters, one I2C chain", 14, 6.0), ("Each light is a count.", 4, 6.0), ("GSU NPG   2026", -32, 5.0)):
         cu = bpy.data.curves.new("t", "FONT"); cu.body = t; cu.size = z * mm; o = bpy.data.objects.new("t", cu); o.location = ((S / 2 + 144) * mm, (W - 5.8) * mm, (ZC - 150 + y) * mm); o.rotation_euler = (math.pi / 2, 0, 0); sc.collection.objects.link(o); cu.materials.append(mat("ink", (.02, .02, .02), .7))
     LED = json.load(open(DIR + "/leds.json")); red = (1., .035, .01); bpy.ops.mesh.primitive_cube_add(size=1); cube = bpy.context.object; me0 = cube.data; bpy.data.objects.remove(cube); Q8 = []      # the lights draw one muon's track across the whole piece; every other light idles low
     for v in (.02, .04, .08, .16, .32, .6, 1.0):
@@ -201,38 +184,35 @@ if VIEW in ("ionize", "ionpairs"):
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-9, plane_co=inv @ Vector((0, .0003, 0)), plane_no=inv.to_3x3() @ Vector((0, 1, 0)), clear_inner=True); bm.to_mesh(o.data); bm.free()
     o.data.materials.clear(); o.data.materials.append(mat("inside", (.30, .30, .31), .55, 1)); ionisation((("gamma", [3]), ("beta", [0]), ("muon", [0])) if VIEW == "ionize" else tuple((k, range(60)) for k in ("gamma", "beta", "muon"))); studio((0, 0, 8), .14, -6)
     shoot((0, 0, 9.5), 180, 14, .165, 60, (2200, 1000)) if VIEW == "ionize" else shoot((0, 0, 8.5), 180, 20, .19, 60, (2200, 700))
-elif VIEW == "magfield":
-    board(); clip(1); clip(-1); screws(bolts=False); magnets(); tube(); col = bpy.data.collections.new("one"); [col.objects.link(o) for o in list(sc.collection.all_objects)]; e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, 31.4 * mm, 0); sc.collection.objects.link(e)
-    fieldlines(); studio((30, 15, 4), .16, -4); shoot((36, 15.5, 4), 128, 34, .15, 60, (2200, 1300))
 elif ART:
-    board(); clip(1); clip(-1); screws(); tube(); printed(); tray(); gallery(); c = 1500
+    board(); clip(1); clip(-1); tube(); printed(); base(); screws(); gallery(); c = 1500
     for VIEW in VIEW.split(","):      # several pictures from one scene: it takes two minutes to build
-        sc.view_settings.exposure = {"gallery": 2.1, "galleryroom": 2.6, "galleryclose": 1.5}[VIEW]
+        sc.view_settings.exposure = {"gallery": 2.1, "galleryroom": 2.6, "galleryclose": .9}[VIEW]
         shoot(*{"gallery": ((40, 0, c - 12), 188, 1, 1.42, 38, (2400, 1500)), "galleryroom": ((190, 0, c - 270), 207, 5, 2.3, 27, (2400, 1500)), "galleryclose": ((-70, -10, c + 40), 214, 24, .40, 45, (2200, 1400))}[VIEW])
 elif VIEW == "exploded":
-    board(); clip(1); clip(-1); tube(26); tray(-16); printed(48); screws(64); magnets(26); studio((0, 0, 26), .26, -22.4); shoot((0, 0, 28), 205, 20, .39, 60, (2200, 1500))
+    board(); clip(1); clip(-1); tube(26); base(-22); printed(50); screws(-44); studio((0, 0, 14), .26, -50); shoot((0, 0, 12), 205, 18, .43, 60, (2200, 1600))
 else:
-    board(); clip(1); clip(-1); screws(bolts=VIEW not in ("board", "open", "detail", "bottom"))
-    if VIEW not in ("board", "detail", "bottom", "open"): magnets()
+    board(); clip(1); clip(-1)
     if VIEW not in ("board", "detail", "bottom"): tube(gas=VIEW == "section")
-    if GLOW or VIEW in ("hero", "infill", "tiled", "underside"): printed(); tray()
-    if VIEW == "hero": studio((0, 0, 5), .19, -4.2); shoot((-1, 0, 4), 216, 30, .235)
-    if GLOW: studio((0, 0, 5), .19, -4.2)
+    if GLOW or VIEW in ("hero", "infill", "tiled", "underside"): printed(); base(); screws()
+    if VIEW == "hero": studio((0, 0, 5), .19, -5.3); shoot((-1, 0, 3), 216, 30, .265)
+    if GLOW: studio((0, 0, 5), .19, -5.3)
     if VIEW == "tiled":      # three cases side by side; nothing stands proud of the long walls
         col = bpy.data.collections.new("one"); obs = list(sc.collection.all_objects); bpy.context.view_layer.update()
         for o in obs: col.objects.link(o)
-        for dy in (-31.4, 31.4): e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, dy * mm, 0); sc.collection.objects.link(e)
-        studio((0, 0, 5), .3, -4.2); shoot((-2, 6, 1), 322, 38, .37)
-    if VIEW == "infill": studio((26, 7, 3), .07, -4.2); shoot((26, 7, 3), 350, 48, .085, 60, (2000, 1300))
-    if VIEW == "glow": shoot((-1, 0, 4), 326, 30, .235)
-    if VIEW == "glowside": shoot((0, 4, 3), 0, 14, .235, 60, (2200, 800))
-    if VIEW in ("glowtop", "glowlevels"): shoot((0, 0, 4), 0, 62, .245, 60, (2200, 900))
+        for dy in (-37.9, 37.9): e = bpy.data.objects.new("copy", None); e.instance_type = "COLLECTION"; e.instance_collection = col; e.location = (0, dy * mm, 0); sc.collection.objects.link(e)
+        studio((0, 0, 5), .3, -5.3); shoot((-2, 6, 1), 322, 38, .37)
+    if VIEW == "infill": studio((26, 7, 3), .07, -5.3); shoot((26, 7, 3), 350, 48, .085, 60, (2000, 1300))
+    if VIEW == "glow": shoot((-1, 0, 3), 326, 30, .265)
+    if VIEW == "glowside": shoot((0, 4, 3), 0, 14, .25, 60, (2200, 800))
+    if VIEW in ("glowtop", "glowlevels"): shoot((0, 0, 4), 0, 62, .255, 60, (2200, 900))
     if VIEW == "glowend": shoot((-34, 3, 4), 312, 24, .115, 60, (2000, 1300))
     if VIEW == "detail": studio((-6, 5, 1), .08, -1.4); shoot((-8, 6.5, 1), 0, 55, .115, 60, (2200, 1300))
     if VIEW in ("bottom", "underside"):
+        bpy.context.view_layer.update()
         for o in list(sc.objects):
             if o.parent is None: o.matrix_world = Matrix.Rotation(math.pi, 4, "X") @ o.matrix_world
-        studio((0, 0, 0), .19, -14 if VIEW == "bottom" else -18); shoot((0, 0, 0), 180, 66 if VIEW == "bottom" else 48, .27, 60, (2200, 900))
+        studio((0, 0, 0), .19, -14 if VIEW == "bottom" else -19); shoot((0, 0, 0), 180, 66 if VIEW == "bottom" else 48, .27, 60, (2200, 900))
     if VIEW == "open": studio((0, 0, 5), .19, -2.3); shoot((0, 0, 4), 180, 38, .27)
     if VIEW == "board": studio((0, 0, 5), .19, -2.3); shoot((-2, 0, 1), 180, 62, .27, 60, (2200, 900))
-    if VIEW == "section": cut(-12.2); printed(cut=True); studio((-11, 0, 7), .06, -1.4); shoot((-12.2, 0, 7.0), 270, 4, .2, 60, (1800, 1300), .031)
+    if VIEW == "section": cut(-12.2); printed(cut=True); base(cut=True); studio((-11, 0, 7), .06, -5.3); shoot((-12.2, 0, 7.0), 270, 4, .2, 60, (1800, 1300), .031)

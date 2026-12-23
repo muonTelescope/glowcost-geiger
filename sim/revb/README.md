@@ -75,19 +75,20 @@ The board under the tube uses a flat 1 mH, 13 Ω inductor (CBC3225T102KR).
 
 The switching parts sit beside the tube's shell. A 2D field solve of each piece adds up to 0.18 pF, which puts 0.52 V of noise on the pulse pin. The pin switches at about 1.7 V. Twice the coupling still passes (1.03 V); four times does not (2.04 V). This is with the tube 6.9 mm above the board, as in the final case.
 
+Eight optional magnets in the base put at most 7.1 mT on the tube's axis when the counter sits on steel, and 4.9 mT in air. Each pulls about 2.8 N on thick flat steel through 0.7 mm (`magnets.py`, charge-sheet model of N42 discs).
+
 The 42 light lines do not change this much: on the final layout they couple 0.45 pF·V per edge (worst case 0.53) against 26 for the supply, about 2 % (`couple3.py`).
 
 ## Waveforms (`waves.py`) and charts
 
 `waves.py` runs the circuit as drawn and saves the traces: 380 V after 37 ms at a fixed 15 µs, 134 V at the switch, 42 mA peak in the inductor, 494 V with the sense open and the limiter fitted. `loop.csv` is the firmware's own control code against the supply model (`make trace` in `firmware/revb`). `./plots.sh` redraws every chart in `docs/images/revb`.
 
-## Magnets, electric field and heat (`fields.py`)
+## Electric field and heat (`fields.py`)
 
-`./fields.sh` runs all three on chimera in about half a minute and writes `fields.npz`, `fields.txt` and the field lines for the render.
+`./fields.sh` runs both on chimera in under a minute and writes `fields.npz` and `fields.txt`.
 
-- **Magnets:** N35 discs, 4 x 2 mm, 1.19 T remanence, as sheets of magnetic charge. 611 mT in the middle of the 1.1 mm gap between two cases, at most 3.2 mT on the tube's axis, 0.07 mT at the inductor. A 1 MeV electron curves with a radius of about 1.5 m in 3.2 mT, so counting is not affected.
 - **Electric field:** cross-section at the limiter diode, treating parts as long bars. 283 V/mm at the anode, at most about 250 V/mm in open air. Air breaks down near 3000 V/mm. Corners will be higher.
-- **Heat:** the board as a sheet with copper spreading, losing heat to still air through the case. Copper is derated by hand because tracks cut it up. Hottest spot above the room: 1.5 °C on Muon3 with the lights off (27 mW), 4.8 °C on USB with all lights on (91 mW), 4.9 °C with the sense broken and full drive (88 mW).
+- **Heat:** the board as a sheet with copper spreading, losing heat to still air through the case. Copper is derated by hand because tracks cut it up. Hottest spot above the room: 1.6 °C on Muon3 with the lights off (27 mW), 5.1 °C on USB with all lights on (91 mW), 5.2 °C with the sense broken and full drive (88 mW).
 
 ## Limits of these results
 

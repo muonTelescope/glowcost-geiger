@@ -19,7 +19,7 @@ def rails():         # the seven light lines: nested U on the back copper under 
             for n, X, Y, y in ((i, 4.95 * i - 37.125, -8.3, ya), (21 + i, 37.125 - 4.95 * i, 12.3, yb)):
                 if P[n] == k: out += [(k, K.F_Cu, (X - 1.8, Y), (X + 1.8, Y)), (k, K.F_Cu, (X, Y), (X, y)), (k, None, (X, y), None)]
     return [(f"CP_{k}", l, *[p and (XC + p[0], YC + p[1]) for p in (a, b)]) for k, l, a, b in out]
-AT = {"H1": (-44.6, -9.6, 0), "H2": (44.6, -9.6, 0), "H3": (-44.6, 9.6, 0), "H4": (44.6, 9.6, 0), "J1": (-30, -13.1, 0), "J2": (30, -13.1, 0), "J3": (-53.3, -10.7, 180), "J6": (14.5, -13.25, 0), "Q2": (-37.6, -12.2, 0), "U2": (-19.55, -12.2, 0), "D10": (-24.4, -12.2, 90), "C11": (-15.5, -12.2, 90), "C12": (-14.2, -12.2, 90), "R26": (-40.2, -9.9, 0), "R27": (-38, -9.9, 0), "R28": (-35.8, -9.9, 0), "R29": (-12.9, -12.4, 90), "J5": (-50.7, 0, 180), "J4": (50.7, 0, 0),
+AT = {"J1": (-30, -13.1, 0), "J2": (30, -13.1, 0), "J3": (-53.3, -10.7, 180), "J6": (14.5, -13.25, 0), "Q2": (-37.6, -12.2, 0), "U2": (-19.55, -12.2, 0), "D10": (-24.4, -12.2, 90), "C11": (-15.5, -12.2, 90), "C12": (-14.2, -12.2, 90), "R26": (-40.2, -9.9, 0), "R27": (-38, -9.9, 0), "R28": (-35.8, -9.9, 0), "R29": (-12.9, -12.4, 90), "J5": (-50.7, 0, 180), "J4": (50.7, 0, 0),
       **RING, **{C.RL[C.LEDS[i - 1][1]]: (round(4.95 * i - 42.075, 3), -10.15, 270) for i in range(13, 3, -1)},      # each light line's resistor stands at a light it feeds
       "R24": (-41.4, -4.6, 0), "R25": (-38.6, -4.6, 0), "U1": (-5.4, -12.1, 0), "C1": (-9.7, -12.1, 90), "C2": (-8.5, -12.1, 90), "C10": (-9, -4.6, 0), "R7": (.6, -12.6, 90),
       **{k: (x, -13, 0) for x, k in zip((-27, -21, -15, -9, -3, 3, 8.5, 21), ("JP3", "TP2", "JP1", "JP2", "TP5", "TP1", "TP3", "TP4"))},
@@ -38,7 +38,7 @@ HV = {"HV_SW": [(.8, _((-8.22, 7.2), (-8.22, 8.6), (-7.3, 9.55), (-4.2, 9.55), (
 LOW = {"GND": [(.5, _((-1.95, SI), (-1.95, 4.2))), (.4, _((-5.44, 8.15), (-6.7, 8.0))), (.5, _((21.4, 7.25), (21.4, 5.2))), (.4, _((37.41, 8.0), (38.9, 8.0))), (.25, _((40.71, 4.6), (41.6, 4.6)))], "HV_SENSE": [(.25, _((37.41, 5.0), (39.2, 4.6), (39.69, 4.6))), (.25, _((39.2, 4.6), (39.2, 3.6)))]}
 VIA = {"GND": _((-1.95, 4.2), (-6.7, 8.0), (21.4, 5.2), (38.9, 8.0), (41.6, 4.6)), "HV_SENSE": _((39.2, 3.6))}
 KEEP = [(XC + A - 7.8, YC + 3.2, W - .2, HH - .2), (XC + 40, .2, W - .2, HH - .2)]      # no ground pour on top around the bare high voltage parts
-TALL = {"C_0402": .6, "R_0402": .4, "R_0805": .6, "C_0603": 1.0, "C_0805": 1.45, "D_SOD-323": 1.1, "D_SMA": 2.4, "SOT-23": 1.3, "USB_C": 3.26, "WQFN-20-1EP_3x3mm_P0.4mm_EP1.7x1.7mm": .8, "Fuse_1206": 1.1, "L_3225": 2.7, "JST_SH": 4.25, "SMTSO": 2.0, "LED_0603": .7}
+TALL = {"C_0402": .6, "R_0402": .4, "R_0805": .6, "C_0603": 1.0, "C_0805": 1.45, "D_SOD-323": 1.1, "D_SMA": 2.4, "SOT-23": 1.3, "USB_C": 3.26, "WQFN-20-1EP_3x3mm_P0.4mm_EP1.7x1.7mm": .8, "Fuse_1206": 1.1, "L_3225": 2.7, "JST_SH": 4.25, "LED_0603": .7}
 def fit(b):          # every part under the tube must stay 1.5 mm from its metal shell (radius 5.6 mm over the ribs, axis 6.9 mm above the board)
     import json; box, n, worst = [], 0, (9, "")
     for f in b.GetFootprints():
@@ -57,6 +57,10 @@ def zone(b, net, layer, pts, name, clr=.25):
     return z
 rect = lambda x0, y0, x1, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def via(b, net, x, y, d=.6): v = K.PCB_VIA(b); v.SetPosition(V(x, y)); v.SetWidth(mm(d)); v.SetDrill(mm(.3)); v.SetNet(b.FindNet(NN(net))); b.Add(v); return v
+def holes(b):        # four plain M3 clearance holes for the case screws, no copper; on the board only, not in the schematic
+    for i, (x, y) in enumerate(((-44.6, -9.6), (44.6, -9.6), (-44.6, 9.6), (44.6, 9.6))):
+        f = K.FootprintLoad(H + "/revb.pretty", "ScrewHole-M3"); f.SetFPID(K.LIB_ID("revb", "ScrewHole-M3")); f.SetReference(f"H{i + 1}"); f.SetValue("M3"); b.Add(f); f.SetPosition(V(XC + x, YC + y))
+        f.SetAttributes(K.FP_BOARD_ONLY | K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES); f.Reference().SetLayer(K.F_Fab); f.Value().SetVisible(False)
 def place():
     NL = netlist()
     if os.path.exists(PCB): os.remove(PCB)
@@ -71,6 +75,7 @@ def place():
         if C.bare(r): f.SetAttributes(f.GetAttributes() | K.FP_EXCLUDE_FROM_BOM | K.FP_EXCLUDE_FROM_POS_FILES)
         for q in f.Pads():
             if (r, q.GetNumber()) in NL: q.SetNet(b.FindNet(NL[r, q.GetNumber()]))
+    holes(b)
     def edge(s): s.SetLayer(K.Edge_Cuts); s.SetWidth(mm(.1)); b.Add(s)
     for a, c in (((R, 0), (W - R, 0)), ((W, R), (W, HH - R)), ((W - R, HH), (R, HH)), ((0, HH - R), (0, R))): s = K.PCB_SHAPE(b, K.SHAPE_T_SEGMENT); s.SetStart(V(*a)); s.SetEnd(V(*c)); edge(s)
     q = R * (1 - math.sqrt(.5))
@@ -176,6 +181,7 @@ def finish(b):
 if __name__ == "__main__":
     a = sys.argv[1]
     if a == "place": place()
+    if a == "holes": b = K.LoadBoard(PCB); [b.RemoveNative(f) for f in list(b.GetFootprints()) if f.GetReference() in ("H1", "H2", "H3", "H4")]; holes(b); K.ZONE_FILLER(b).Fill(b.Zones()); K.SaveBoard(PCB, b)      # only the holes, routing untouched
     if a == "dsn": b = K.LoadBoard(PCB); K.ZONE_FILLER(b).Fill(b.Zones()); print("dsn", K.ExportSpecctraDSN(b, sys.argv[2]))
     if a == "finish": b = K.LoadBoard(PCB); finish(b); b.GetDesignSettings().SetAuxOrigin(V(0, HH)); K.SaveBoard(PCB, b)      # pours, vias and print again on a board whose routing is already in
     if a == "silk": import silk; b = K.LoadBoard(PCB); silk.redraw(b); t = b.GetTitleBlock(); t.SetTitle("gLowCost Geiger"); t.SetRevision(silk.REV); t.SetDate(silk.DATE); b.SetTitleBlock(t); K.SaveBoard(PCB, b)      # print only, routing untouched
