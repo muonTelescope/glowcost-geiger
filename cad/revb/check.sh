@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds tube, cradle, board, clips and every part body in SolidCraft, checks that nothing overlaps, saves the design, cover and base files and pictures' inputs.
+# Builds tube, cradle, board, clips and every part body in SolidCraft, checks that nothing overlaps, saves the design, cover and base files and pictures' inputs. Run ./slice.sh case-print and ./slice.sh case-print-magnets afterwards: they put the slicer settings back into the print files.
 set -eo pipefail; cd ${0:a:h}; T=$(mktemp -d); python3 ../../sim/tube/sbm20.py cad $T/t.json > /dev/null; python3 cradle.py cradle $T/c.json; python3 cradle.py base $T/b.json; python3 cradle.py parts $T/p.json
 python3 - $T <<'P'
 import json, sys; T = sys.argv[1]; json.dump({"commands": sum((json.load(open(f"{T}/{n}.json"))["commands"] for n in "tbcp"), []) + [{"command": "inspect.interference", "params": {}}]}, open(T + "/all.json", "w"))

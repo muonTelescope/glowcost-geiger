@@ -57,7 +57,7 @@ if sys.argv[1] in ("base", "print"):
         box(f"BridgeA{i}", (x - 2.55, x + 2.55), (y - 1.7, y + 1.7), (SEAT - .1, SEAT + .2), "cut", D); box(f"BridgeB{i}", (x - 1.7, x + 1.7), (y - 1.7, y + 1.7), (SEAT, SEAT + .4), "cut", D)      # two layers of straight bridges, so the ledge over the head prints without support
     add("solid.box", length=13.2, width=8, height=2.2, corner=[-59.9, BY - .1, B - 2], operation="cut", name="UsbPlug", targets=[D])
 if sys.argv[1] == "print": add("solid.move", bodies=[D], translate=[0, 42, -F]); add("solid.move", bodies=[C], translate=[0, 0, -B])      # both stand as they are used; nothing needs support
-if sys.argv[1] not in ("parts", "hull"): add("appearance.assign", bodies=[x for x, k in (("Cover", "cradle"), ("Base", "base")) if sys.argv[1] in (k, "print")], color="#dfe9ee")
+if sys.argv[1] not in ("parts", "hull"): add("appearance.assign", bodies=[x for x, k in (("Cover", "cradle"), ("Base", "base")) if sys.argv[1] in (k, "print")], color="#d0101c")
 elif sys.argv[1] == "parts":
     slot("Board", rrect(-BX, BX, -BY, BY, 2.5), U, B, "new", "Board")
     for x in (-CLIP - 3.5, -CLIP + 3.5, CLIP - 3.5, CLIP + 3.5): box(f"Slot{x}", (x - .55, x + .55), (-.95, .95), (B - 2, B + 1), "cut", "Board")

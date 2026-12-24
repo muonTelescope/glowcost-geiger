@@ -18,6 +18,10 @@ def mat(n, c, r=.5, m=0., al=1., coat=0., trans=0., emit=0.):
 STEEL = mat("steel", (.60, .61, .62), .26, 1); NICKEL = mat("nickel", (.78, .77, .74), .22, 1); BROWN = mat("bakelite", (.13, .035, .012), .32, 0, 1, .4); GLASS = mat("glass", (.75, .85, .82), .08, 0, 1, 0, .8); SCREW = mat("screw", (.55, .55, .56), .25, 1); GAS = mat("gas", (.95, .55, .30), .5, 0, .10)
 PETG = mat("petg", (.965, .98, .985), float(os.environ.get("ROUGH", .4)), 0, 1, 0, 1); PETG.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # the walls of the gaps between the beads: rough, as melted plastic leaves them. 0.4 is chosen by eye to look like printed PETG, not measured
 SANDED = mat("sanded", (.965, .98, .985), max(FROST, .1), 0, 1, 0, 1); SANDED.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.57      # the outer skin, glossier, so the layer lines show. FROST: rougher, as if sanded
+TINT = (.02, 1.2, 1.4)      # transparent red PETG: loss per mm in red, green and blue, chosen by eye, not measured. PLASTIC=clear draws clear PETG
+if os.environ.get("PLASTIC") != "clear":
+    for m_ in (PETG, SANDED):
+        nt = m_.node_tree; nt.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.99, .99, .99, 1); q = nt.nodes.new("ShaderNodeVolumeAbsorption"); q.inputs["Color"].default_value = (*(1 - t / 2 for t in TINT), 1); q.inputs["Density"].default_value = 2 / mm; nt.links.new(q.outputs[0], nt.nodes["Material Output"].inputs["Volume"])
 def mesh(n, V, F, m, smooth=True):
     me = bpy.data.meshes.new(n); me.from_pydata([[c * mm for c in v] for v in V], [], F); me.materials.append(m); me.validate(); o = bpy.data.objects.new(n, me); sc.collection.objects.link(o)
     if smooth: [setattr(p, "use_smooth", True) for p in me.polygons]

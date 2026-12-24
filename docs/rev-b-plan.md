@@ -27,7 +27,7 @@ Checked with KiCad 10.0.6 on commit `24b9fe6`:
 | 400 V supply | Boost plus two multiplier stages, 134 V at the switch: 5 diodes, 5 X7R capacitors, MMBTA42 |
 | Overvoltage | One SMAJ400A diode on the output (about $0.06), no separate comparator. Simulation showed 694 V without it, 495 V with it |
 | Extras | 42 red 0603 lights (C2286), each controlled by itself on 7 pins, set by Muon3 over I²C. Two vertical I²C connectors on the long edge for daisy-chaining (C7430453, a copy of JST's BM04B-SRSS-TB). USB-C at the minus end of the same edge. Buffered pulse pad |
-| Case | A smooth lofted shell, 128.6 × 37.6 × 22.3 mm, two clear PETG prints with walls of about 2 mm, 15 % gyroid infill. The cover drops straight over the tube, closes both clips and clamps the board onto the base at four points. Four M3 × 10 screws go in from below, heads sunk in the base, through 3.5 mm holes in the board, and cut their own thread 6.6 mm into the cover; no nuts, and no holes in the top. The top is open over the tube's metal shell. Two four-way keyholes, 50 mm apart. Eight closed pockets for optional 5 × 3 mm magnets, put in at a print pause (`case-print-magnets.3mf`). The outside is sanded matte to spread the light. 27 g and 1 h 4 min for both in PrusaSlicer (Prusa CORE One, 0.20 mm SPEED profile); the solid box before it was 71 g and 2 h 28 min |
+| Case | A smooth lofted shell, 128.6 × 37.6 × 22.3 mm, two transparent red PETG prints with walls of about 2 mm, 15 % gyroid infill. The cover drops straight over the tube, closes both clips and clamps the board onto the base at four points. Four M3 × 10 screws go in from below, heads sunk in the base, through 3.5 mm holes in the board, and cut their own thread 6.6 mm into the cover; no nuts, and no holes in the top. The top is open over the tube's metal shell. Two four-way keyholes, 50 mm apart. Eight closed pockets for optional 5 × 3 mm magnets, put in at a print pause (`case-print-magnets.3mf`). The outside is sanded matte to spread the light. 27 g and 1 h 4 min for both in PrusaSlicer (Prusa CORE One, 0.20 mm SPEED profile); the solid box before it was 71 g and 2 h 28 min |
 | Muon3 | Logs counts, tube voltage and status once a minute, and sets the lights |
 
 ### Controller comparison
@@ -75,6 +75,14 @@ Light was traced through the sliced plastic with Blender Cycles (`cad/revb/light
 | The same, brightness tuned per light | 0.36 / 0.44 / 0.53 | |
 
 The thin shell is about twice as bright at the sides as the solid box (0.47 against 0.22), and as printed about as uneven. Sanding the outside matte cuts the unevenness by a third to a half and costs under 10 % of the brightness: the dots blend into a glow, brighter at each light. Tuning dims most lights to match the weakest spots, to 47 % on average. Bright spots right at the lights stay 7 to 13 times the average. Quick runs (48 samples) read higher because of their own noise, so they only compare with each other: there, textured skin was no evener than smooth on the gem case (0.45 / 0.42 / 0.40 against 0.43 / 0.43 / 0.45). A ring of 54, which would have wanted 4 layers, was about 30 % brighter but no more even.
+
+Those runs assume clear plastic. For transparent red PETG, quick runs with the lights' own red absorbed in the plastic (`ABSORB` in `light.sh`) compare as follows; how much red a real filament absorbs has not been measured.
+
+| Red absorbed per mm | Brightness, front / top / back | Spread, front / top / back |
+|---|---|---|
+| none | 0.42 / 0.66 / 0.46 | 0.48 / 0.64 / 0.68 |
+| 2 % | 0.36 / 0.58 / 0.40 | 0.56 / 0.69 / 0.75 |
+| 5 % | 0.29 / 0.50 / 0.34 | 0.62 / 0.74 / 0.83 |
 
 ### Other ways to mount the tube
 
@@ -181,13 +189,14 @@ No part without a loading fee was found for the controller, inductor, 1 kV capac
 
 Design changes worth making in the next version, most useful first:
 
-1. **Fit the clips to real tubes.** Measure three tubes, then adjust the clip spacing and the case gaps.
-2. **Add labelled test points** for 3.3 V, the switch node, the divider and the pulse, so bring-up needs no probing on parts.
-3. **Trim out the reference error at the factory step:** a jig that sets `CAL` over the programming pads.
-4. **Brass inserts in the cover** if the case will be opened often; printed threads wear.
-5. **Close the gap round the tube** with a thin printed lip or film, so a wire cannot reach the 400 V side.
-6. **Move the USB-C port to a short end**, so cases can sit side by side without covering it.
-7. **Second source for the inductor**, since one distributor lists it as not for new designs.
+1. **Widen the 400 V spacing.** The board meets IPC-2221B (0.8 mm under solder mask, 1.5 mm at bare pads). It does not meet the 2.0 mm creepage the IEC tables ask for at 400 V in normal indoor air: 40 gaps are shorter, the tightest 1.0 mm (400 V track to R18's ground pad). In simulation (`sim/revb/touch.py`, 2 kΩ body, full drive) the bare 400 V parts can pass 2.7 to 3.7 mA, above the 2 mA limit in IEC 61010-1:2001, so they must stay covered. This is a desk check, not a certification.
+2. **Fit the clips to real tubes.** Measure three tubes, then adjust the clip spacing and the case gaps.
+3. **Add labelled test points** for 3.3 V, the switch node, the divider and the pulse, so bring-up needs no probing on parts.
+4. **Trim out the reference error at the factory step:** a jig that sets `CAL` over the programming pads.
+5. **Brass inserts in the cover** if the case will be opened often; printed threads wear.
+6. **Close the gap round the tube** with a thin printed lip or film, so a wire cannot reach the 400 V side.
+7. **Move the USB-C port to a short end**, so cases can sit side by side without covering it.
+8. **Second source for the inductor**, since one distributor lists it as not for new designs.
 
 ## Open risks
 
@@ -206,4 +215,4 @@ Design changes worth making in the next version, most useful first:
 - **X7R capacitors** lose capacitance under voltage; step 2 must model that.
 - **400 V is dangerous to touch.** The case needs a tool to open, and the board carries a discharge warning. Out of its case, 400 V is exposed on both sides of the board.
 - **The tube's shell can be touched** through the open top. It sits near 0 V through R24 (100 kΩ). If R24 or its joint opened, the shell could float up; the tube's current is limited by 5.1 MΩ, to under 0.1 mA.
-- **Clear PETG** prints hazy, and the gyroid infill shows through the thicker ends. The renders leave most of the gaps between the printed lines open; how many a real print leaves is a guess, so it may come out clearer or cloudier.
+- **Transparent red PETG** prints hazy, and the gyroid infill shows through the thicker ends. The renders leave most of the gaps between the printed lines open; how many a real print leaves is a guess, so it may come out clearer or cloudier.
