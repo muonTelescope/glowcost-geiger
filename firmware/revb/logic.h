@@ -12,6 +12,7 @@
 #define DV_MIN 3000
 #define DV_MAX 4200
 #define DV_TRIP 4300        /* stop above 430 V; the limiter diode starts at 448 V */
+#define DV_LOW 3300         /* below 330 V at full drive for a second, stop: the tube no longer counts properly */
 #define DV_BAND 80          /* +-8 V counts as ready */
 #define DEAD_US 100         /* edges closer than this belong to one pulse; the tube itself needs about 190 us */
 

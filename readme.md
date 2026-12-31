@@ -4,7 +4,7 @@ A 400 V Geiger counter board for one SBM-20 tube. It plugs into [Muon3](https://
 
 ![The assembled counter](docs/images/revb/hero.jpg)
 
-> **Status: designed and simulated, never built.** No board has been ordered, nothing has been printed, and the firmware has only run in an emulator. Muon3's firmware has no driver for this board yet. Every number below comes from a simulation, a data sheet or a price list, not from a measurement.
+> **Status: first board running, no tube fitted yet.** Ten boards were made. On the first one USB, all 42 lights and the 400 V supply work, but the supply is weaker than simulated: it stops at 370 V as built and holds 400 V only with resistor R15 removed. Counts from a tube, I²C and the printed case are untested, and Muon3's firmware has no driver for this board yet. [What was measured](sim/revb/README.md#the-first-real-board). Apart from that section, the numbers below come from simulations, data sheets and price lists.
 
 > **Danger: 400 V.** With the case off, 400 V is exposed on both sides of the board. Unplug it and wait 5 seconds before opening. The tube's metal shell shows through the open top. It normally sits near 0 V, but don't touch it while the counter is on. Have someone qualified check the high-voltage design before powering a board.
 
@@ -234,6 +234,15 @@ About 93 % of each light's glow lands within 8 mm of it, so patterns along the c
 
 </details>
 
+### Measured on the first board
+
+![The first assembled board](docs/images/revb/board1-front.jpg)
+
+![Highest voltage by switching rate, before and after removing R15](docs/images/revb/board1-rates.png)
+![Holding 360 V as built and 400 V with R15 removed](docs/images/revb/board1-hold.png)
+
+The real board delivers about a third of the simulated current, as if the inductor's path had about 55 Ω more resistance. Data, causes and changes for the next version are in the [simulation notes](sim/revb/README.md#the-first-real-board).
+
 ## Case
 
 - **Two thin transparent red PETG shells**, lofted in SolidCraft through 15 cross-sections: slim along the tube, fuller over the clips and the USB port. Both print the way they stand, without supports, in 27 g and 1 h 4 min on a Prusa CORE One. Settings: 0.2 mm layers, 15 % gyroid infill, 2 walls, 4 top and 3 bottom layers, generic PETG profile. The two print files carry these settings; for another printer, copy the settings over. The solid box before it took 71 g and 2 h 28 min. Expect cloudy plastic, not glass: light scatters at every printed line.
@@ -252,8 +261,8 @@ About 7.7 KB of C with no vendor library. It runs the supply, counts pulses, dri
 
 | Test | Result |
 |---|---|
-| Logic checks against a supply model | 109,828 passed |
-| The real binary in a chip emulator | 93 passed |
+| Logic checks against a supply model | 115,833 passed |
+| The real binary in a chip emulator | 95 passed |
 | Pulses in the emulator, with echoes | 1,081 sent, 1,081 counted |
 | Longest hold on the I²C clock | 27 µs (Muon3 allows 5 ms) |
 

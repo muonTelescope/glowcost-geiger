@@ -46,6 +46,9 @@ int main(void) {
     hv_request(&h, true); run(&h, &m, 100, 0); CHECK(h.fault && !h.ontime, "asking again must not clear the latch");
     hv_request(&h, false); CHECK(!h.fault && !h.on, "stop clears it");
     hv_init(&h); hv_request(&h, true); m = (struct sim){ 0, 0, .12, 20e-6, 3.3, 1.2, 0, 0 }; run(&h, &m, 9000, 0); CHECK(h.fault == FAULT_TOO_LOW && !h.ontime, "%d at %g V", h.fault, m.v);
+    /* a board as weak as the first real one: tube current pulls it below 400 V, but it must go on counting, and recover */
+    hv_init(&h); hv_request(&h, true); m = (struct sim){ 0, 0, .27, 0, 3.3, 1.2, 0, 0 }; run(&h, &m, 6000, 0); CHECK(!h.fault && hv_ready(&h), "%g V", m.v);
+    m.tube = 4e-6; run(&h, &m, 20000, 0); CHECK(!h.fault && h.ontime && !hv_ready(&h) && m.v > 340 && m.v < 392, "fault %d at %g V", h.fault, m.v); m.tube = 0; run(&h, &m, 4000, 0); CHECK(!h.fault && hv_ready(&h), "%g V", m.v);
     hv_init(&h); hv_request(&h, true); m = (struct sim){ 0, 0, 1, 5e-6, 3.3, 1.2, 0, 0 }; run(&h, &m, 4000, 0); for (int i = 0; i < 10; i++) { hv_step(&h, 0, 0, 32, 0); CHECK(!h.ontime, "bad reading must stop the drive"); } CHECK(h.fault == FAULT_ADC, "%d", h.fault);
     /* over-voltage trip and restart */
     hv_init(&h); hv_request(&h, true); m = (struct sim){ 0, 0, 1, 5e-6, 3.3, 1.2, 0, 0 }; run(&h, &m, 4000, 0); m.v = 460; m.f = 460 * .12 / 40.12; run(&h, &m, 5, 0); CHECK(h.ovp && !h.ontime, "trip"); run(&h, &m, 4000, 0); CHECK(!h.ovp && hv_ready(&h), "restart, %g V", m.v);
@@ -68,7 +71,7 @@ int main(void) {
     char a[OUT_MAX + 1]; unsigned n; state_init(&s);
 #define SAY(l, want) (n = shell_line(&s, l, a), a[n] = 0, !strcmp(a, want))
     CHECK(SAY("hv 1", "ok\r\n") && s.hv.on, "%s", a); CHECK(SAY("hv 0", "ok\r\n") && !s.hv.on, "%s", a); CHECK(a[0] && !SAY("hv 2", "ok\r\n") && !s.hv.on, "%s", a); CHECK(SAY("led 42 200", "ok\r\n") && s.led[41] == 200, "%s", a); CHECK(!SAY("led 43 1", "ok\r\n"), "%s", a);
-    CHECK(SAY("r 0 2", "47 12\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
+    CHECK(SAY("r 0 2", "47 13\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
     s.hv.on = true; CHECK(SAY("boot", "ok\r\n") && s.boot && !s.hv.on, "boot turns the voltage off first"); CHECK(!SAY("boot 1", "ok\r\n"), "boot takes no argument"); s.boot = false;
     unsigned x = 1; const char *bits[] = { "hv", "led", "r", "w", "all", "save", "clear", " ", "0", "1", "42", "0x1f", "65535", "99999", "-", "0x", "x" };
     for (int i = 0; i < 300000; i++) { char l[64] = ""; for (int j = 0; j < 7; j++) { x = x * 1103515245 + 12345; const char *w = bits[(x >> 16) % 17]; if (strlen(l) + strlen(w) + 2 < sizeof l) { strcat(l, w); if (x >> 30) strcat(l, " "); } } n = shell_line(&s, l, a); if (n > OUT_MAX) CHECK(0, "%u", n); }

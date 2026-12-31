@@ -4,7 +4,7 @@
  * and copies all live values once, so multi-byte values never tear. The same map is reachable over USB with "r" and "w". */
 enum {
     REG_ID = 0x00,      /* 0x47 */
-    REG_FW = 0x01,      /* 0x12: board 0v1; 0x11 added "boot" over USB, 0x12 switches the 400 V supply at 30 kHz */
+    REG_FW = 0x01,      /* 0x12: board 0v1; 0x11 added "boot" over USB, 0x12 switches the 400 V supply at 30 kHz, 0x13 keeps counting when a strong source pulls the voltage down */
     REG_STATUS = 0x02,  /* ST_ bits */
     REG_CTRL = 0x03,    /* bit 0: 1 runs the 400 V supply, 0 stops it and clears a latched fault */
     REG_COUNT = 0x04,   /* u32 pulses since boot or the last clear */
@@ -29,6 +29,6 @@ enum { ST_HV = 1, ST_OVP = 2, ST_READY = 4, ST_FAIL = 8, ST_USB = 16, ST_WDT = 3
 enum { FAULT_NONE, FAULT_NO_SENSE, FAULT_TOO_LOW, FAULT_ADC };
 enum { CMD_CLEAR = 0xA5, CMD_SAVE = 0x5A };
 #define ID_VALUE 0x47
-#define FW_VALUE 0x12
+#define FW_VALUE 0x13
 #define LEDS 42
 #endif

@@ -1,6 +1,6 @@
 # Firmware for board 0v1 (CH32X035F8U6)
 
-Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The 400 V supply holds 300 V but stops near 343 V at 20 kHz and 370 V at 30 kHz (used from 0x12 on), short of 400 V, then reports "voltage too low" (`sim/revb/README.md`). The tube input and I²C have only run in the emulator so far.
+Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, all 42 lights and the 400 V supply work. As built, the supply reaches only 370 V; with R15 removed it holds 400 V (`sim/revb/README.md`). The tube input and I²C have only run in the emulator so far.
 
 ```
 make            # builds build/geiger.bin (needs riscv64-elf-gcc, from Homebrew)
@@ -20,13 +20,14 @@ python3 flash.py build/geiger.bin       # needs only libusb, from Homebrew
 
 Debug port, not tried yet: a WCH-LinkE on the TC2030 pads or the pads underneath, during the first 200 ms after power-up. After that the two debug pins become I²C.
 
-`make diag` builds a version for USB trouble. If USB does not come up in 12 seconds it stores the USB events and main registers at 0x8000 and restarts into the loader. Once USB works, `p 8000` prints 8 words from there, and `flash.py --decode` explains a saved copy. With the supply off, `t PERIOD` (hex, in 1/48 µs, 3c0 to 960) tries another switching rate.
+`make diag` builds a version for USB trouble. If USB does not come up in 12 seconds it stores the USB events and main registers at 0x8000 and restarts into the loader. Once USB works, `p 8000` prints 8 words from there, and `flash.py --decode` explains a saved copy. With the supply off, `t PERIOD` (hex, in 1/48 µs, 3c0 to 960) tries another switching rate. `bench/bench.py` measures the supply of a real board this way. It turns the high voltage on, so read its first lines before using it.
 
 ## Behaviour
 
 - **High voltage is off after every reset.** Writing 1 to `CTRL` turns it on; 400 V takes about 1 second.
 - The loop runs every 5 ms, never drives the switch longer than 20 µs, and corrects for the 3.3 V rail with the chip's 1.2 V reference.
-- It switches off and stays off until `CTRL` is written 0 if the voltage passes 450 V (or 430 V for 50 ms), the sense connection is open, full drive cannot reach the target within 1 second, or the ADC stops.
+- It switches off and stays off until `CTRL` is written 0 if the voltage passes 450 V (or 430 V for 50 ms), the sense connection is open, full drive leaves it below 330 V for 1 second, or the ADC stops.
+- Between 330 V and the target it keeps counting at full drive, and the ready flag in `STATUS` stays off.
 - A watchdog resets the chip if the loop stops, which also turns the voltage off.
 - Pulses closer than 100 µs count as one.
 

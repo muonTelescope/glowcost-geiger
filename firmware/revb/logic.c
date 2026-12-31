@@ -44,7 +44,8 @@ void hv_step(struct hv *h, uint32_t sense, uint32_t ref, unsigned n, int cal) {
     h->ontime = (uint16_t)on;
     /* Asked for over 150 V but the divider shows under 50 V: it is open, or the output is shorted. Stop long before full drive. */
     if (h->sp > 1500 && h->dv < 500) { if (++h->t_sense >= 10) { fail(h, FAULT_NO_SENSE); return; } } else h->t_sense = 0;
-    if (on == ON_MAX && h->dv + DV_BAND < h->target) { if (++h->t_low >= 200) fail(h, FAULT_TOO_LOW); } else h->t_low = 0;
+    /* Out of reach but still high enough for the tube, for example next to a strong source: keep counting and only drop the ready bit. */
+    if (on == ON_MAX && h->dv + DV_BAND < h->target && h->dv < DV_LOW) { if (++h->t_low >= 200) fail(h, FAULT_TOO_LOW); } else h->t_low = 0;
 }
 
 bool pulse_edge(struct counter *c, uint16_t us, uint32_t ms) {

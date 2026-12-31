@@ -95,20 +95,78 @@ The 42 light lines do not change this much: on the final layout they couple 0.45
 - Typical transistor and diode models, not the exact JLCPCB parts. The transistor model has no breakdown, so its 167 V fault peak was compared with the 300 V rating by hand.
 - Assumed: 25 pF inductor capacitance (10 to 50 pF in the random runs), 25 % X7R loss at 200 V, Muon3's regulator and cable impedance, no inductor saturation, no leakage across a dirty board.
 - 40 random boards show the trend, not a production yield.
-- Nothing has been measured on hardware.
+- The first real board gives about a third of the current simulated above; see the next section.
 
-## The first real board (`board1.py`, `board1_fix.py`)
+## The first real board
 
-Measured 31 December 2026 by the board itself, no tube, two resistor chains as the load. The highest voltage each switching rate held:
+One board, 31 December 2026, no tube, USB power. Voltages are the board's own reading, with no outside check. Data in `measured/`, taken by `firmware/revb/bench/bench.py`, charts drawn by `measured.sh`.
 
-| Switching rate | On-time limit | Highest voltage held |
+![Highest voltage by switching rate](../../docs/images/revb/board1-rates.png)
+![On-time needed for each voltage](../../docs/images/revb/board1-ontime.png)
+![Switching on and off](../../docs/images/revb/board1-start-stop.png)
+![Holding the working voltage](../../docs/images/revb/board1-hold.png)
+
+| | As built | R15 removed |
 |---|---|---|
-| 20 kHz | 20 µs | 343 V |
-| 25 kHz | 20 µs | 359 V |
-| 30 kHz | 20 µs | 370 V |
-| 40 kHz | 15 µs (60 % of the period) | 348 V |
-| 50 kHz | 12 µs (60 % of the period) | 326 V |
+| Highest voltage at 20 kHz, the design rate | 344 V | 378 V |
+| Highest voltage at 30 kHz, used from firmware 0x12 | 370 V | **420 V** (8 s; `ceiling_420.csv`) |
+| Held for 47 s | 360.0 V, 357 to 363 V | 400.0 V, 397 to 403 V |
+| On-time for that, limit 20 µs | 18.6 µs | 18.7 µs |
+| False counts, all 42 lights on or off | 0 | 0 |
+| Below 60 V after switching off | 0.31 s | 0.62 s |
+| Below 10 V | 0.76 s | 1.55 s |
 
-So 400 V is not reached. The model gives three to four times the measured current. A total of about 70 Ω in series with the inductor, instead of the assumed 18 Ω, comes within 2 µA of all seven steady states. Weak gain, node capacitance, slow diodes and inductor loss each miss several. The fuse measures 8 Ω and the inductor 14 Ω, both normal, so about 48 Ω is unexplained: the transistor, or losses in the inductor at these frequencies. A drop that depends on the base drive fits worse than a plain resistor (`board1_q.py`), so a smaller R8 is not expected to help.
+R15 is in the second drain chain (R15 to R18). Without it the load halves, from 20 to 10 µA at 400 V, but only the sense chain R10 to R13 still drains the high voltage. An open joint there would leave the board charged. The rates chart stops at 400 V because that was the target.
 
-With 70 Ω, 20 µs at 30 kHz gives 15.8 µA at 400 V, and 20 µA is needed. Firmware alone would then stop short of 400 V. At 360 V the same setting gives 22.5 µA with 18 µA needed. Opening the second resistor chain would halve the load to 10 µA at 400 V, but leaves only one chain to discharge the supply.
+![The board with R15 removed](../../docs/images/revb/board1-r15-removed.jpg)
+
+### With a tube
+
+Full drive at 30 kHz supplies 18.5 µA at 370 V and 10.5 µA at 420 V. A straight line between the two gives, for a tube drawing a steady average current:
+
+| Tube current | Voltage reached |
+|---|---|
+| under 3.7 µA | 400 V |
+| 5 µA | about 393 V |
+| 10 µA | about 366 V |
+
+At an assumed 2 nC a pulse, 3.7 µA is about 1,800 counts a second. Background is around one count a second or less. A tube has not been tried, and a 3.3 V supply that sags lowers all of these: the model gives about 40 % less current at 3.0 V. Firmware 0x12 would have shut down when a strong source pulled the voltage down. From 0x13 it keeps counting above 330 V and only clears the ready bit.
+
+### Why it is weak (`board1_fit.py`, `sheet.py`)
+
+The design model gives three to five times the current the board needs at its real on-times. Losses were fitted to ten steady states, five before and five after the change, with F1 and L1 fixed at the measured 8 and 14 Ω:
+
+| Change to the model | Error (rms) |
+|---|---|
+| 55 Ω more in series with the inductor | **1.7 µA** |
+| 40 Ω more, and diodes that take 150 ns to recover | 1.6 µA |
+| Diodes that take 900 ns to recover | 3.4 µA |
+| Slow transistor | 3.7 µA |
+| Core loss as a resistor across the inductor | 5.2 µA |
+| Capacitance on the switch node | 9.4 µA |
+| Low transistor gain | 13.9 µA |
+| None | 34 µA |
+
+What the datasheets say:
+
+- **Diodes (BAV21WS):** 50 ns recovery at most, so diodes alone would have to be far outside their specification.
+- **Transistor (MMBTA42):** about 0.11 V at 50 mA with a tenth of that current into the base, equal to 2 Ω. The board gives it about a twentieth, 2 to 2.5 mA, which the datasheet does not cover. Its output curves need up to 4 V to deliver full current at small base currents.
+- **Inductor (CBC3225T102KR):** 13 Ω ±30 %, 100 mA. The datasheet gives no loss figure at any switching frequency, and the design assumed there was none.
+
+With the transistor's gain, saturation and speed set to its datasheet, the model still needs about 60 Ω more (1.6 µA). So the loss is in the transistor's on-state or inside the inductor, and these measurements cannot tell which. An oscilloscope on the transistor's collector can (about 170 V, so a ×10 probe rated for it): 2 V or more late in the on-time means the transistor, a few tenths of a volt means the inductor.
+
+The underlying mistake was margin. The weakest simulated board gave 32 µA where 20 µA is needed, but every simulated board left out the same loss. With about 75 Ω in all, the current also levels off after about 14 µs, so longer on-times add little.
+
+### For the next board (`next_board.py`)
+
+Current at 400 V, with 48 Ω of extra loss; 0v1's two chains need 20 µA:
+
+| Inductor, rate, on-time | loss stays, 3.25 V | same, 3.0 V | loss halved, 3.0 V | loss gone, 3.0 V |
+|---|---|---|---|---|
+| 1 mH, 14 Ω, 30 kHz, 20 µs (0v1) | 16 | 10 | 25 | 49 |
+| 1 mH, 6 Ω, 30 kHz, 20 µs | 21 | 14 | 32 | 60 |
+| 680 µH, 4 Ω, 30 kHz, 16 µs | 11 | 6 | 22 | 50 |
+| 470 µH, 3 Ω, 40 kHz, 14 µs | 6 | 1 | 20 | 56 |
+| 330 µH, 2 Ω, 40 kHz, 12 µs | 0 | 0 | 10 | 46 |
+
+The resulting changes are in the [design plan](../../docs/rev-b-plan.md#cheaper-or-better-next-time).

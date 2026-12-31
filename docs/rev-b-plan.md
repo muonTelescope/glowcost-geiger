@@ -144,7 +144,7 @@ The links give four IDs. Muon3 can also store a different ID in the board's flas
 3. **Done. Lock the parts list.** Fewest different parts, Basic or Preferred where the rating allows, stock over 1,000.
 4. **Done. Draw the schematic** as code, reusing Muon3's `circuit.py` flow. ERC 0, netlist matches on all 259 pins.
 5. **Done. Lay out the board.** 400 V nets routed by hand, the rest with Freerouting on chimera. 0 errors, 0 unrouted. No field simulation of the 400 V spacing was run; the design rules check it instead.
-6. **Done. Write the firmware** for the CH32X035 (I²C, USB, voltage control, lights). 109,828 logic checks, and 93 checks of the real binary in an emulator. Not yet run on a chip.
+6. **Done. Write the firmware** for the CH32X035 (I²C, USB, voltage control, lights). 109,828 logic checks, and 93 checks of the real binary in an emulator. Now running on the first board, which showed one USB bug the emulator had missed.
 7. **Case matches the board in CAD** (129 pairs, no overlaps). Measure tubes, print one and try it.
 8. **Submitted and approved by JLCPCB, not paid yet; files made by `pcb/revb/export.sh`.** It turns each part to match JLCPCB's own footprint: SOT-23 parts and D10 are drawn the other way round there. Check every rotation in the preview once more before ordering. *You approve and pay.*
 9. **Muon3 driver,** as its own change in the Muon3 repo.
@@ -189,9 +189,15 @@ No part without a loading fee was found for the controller, inductor, 1 kV capac
 
 Design changes worth making in the next version, most useful first:
 
+1. **Make the 400 V supply stronger.** The first board stops at 370 V as built ([measurements](../sim/revb/README.md#the-first-real-board)).
+   - Find the missing 55 Ω first, with an oscilloscope on Q1's collector, then change the part that causes it: a larger low-loss 1 mH inductor of about 6 Ω, or a transistor that switches fully on with 2 mA of drive.
+   - Double the drain chain R15 to R18 to 80 MΩ and keep both chains. The load drops from 20 to 15 µA at 400 V, and one open joint still cannot stop the discharge.
+   - Design for twice the needed current at 3.0 V, with losses from a measured board and gain from the data sheet of the part JLCPCB fits.
+   - Keep 1 mH and 30 kHz. Smaller inductors do worse.
+   - Build and measure two boards before ordering more.
 1. **Widen the 400 V spacing.** The board meets IPC-2221B (0.8 mm under solder mask, 1.5 mm at bare pads). It does not meet the 2.0 mm creepage the IEC tables ask for at 400 V in normal indoor air: 40 gaps are shorter, the tightest 1.0 mm (400 V track to R18's ground pad). In simulation (`sim/revb/touch.py`, 2 kΩ body, full drive) the bare 400 V parts can pass 2.7 to 3.7 mA, above the 2 mA limit in IEC 61010-1:2001, so they must stay covered. This is a desk check, not a certification.
 2. **Fit the clips to real tubes.** Measure three tubes, then adjust the clip spacing and the case gaps.
-3. **Add labelled test points** for 3.3 V, the switch node, the divider and the pulse, so bring-up needs no probing on parts.
+3. **Add labelled test points** for 3.3 V, the switch node, Q1's base, the divider and the pulse, so bring-up needs no probing on parts.
 4. **Trim out the reference error at the factory step:** a jig that sets `CAL` over the programming pads.
 5. **Brass inserts in the cover** if the case will be opened often; printed threads wear.
 6. **Close the gap round the tube** with a thin printed lip or film, so a wire cannot reach the 400 V side.
