@@ -1,4 +1,5 @@
 #include "logic.h"
+#include "fx.h"
 
 void hv_init(struct hv *h) { *h = (struct hv){ .target = DV_DEFAULT }; }
 
@@ -48,9 +49,20 @@ void hv_step(struct hv *h, uint32_t sense, uint32_t ref, unsigned n, int cal) {
     if (on == ON_MAX && h->dv + DV_BAND < h->target && h->dv < DV_LOW) { if (++h->t_low >= 200) fail(h, FAULT_TOO_LOW); } else h->t_low = 0;
 }
 
-bool pulse_edge(struct counter *c, uint16_t us, uint32_t ms) {
-    if (c->any && ms - c->last_ms <= 2 && (uint16_t)(us - c->last_us) < DEAD_US) return false;
-    c->any = true; c->last_us = us; c->last_ms = ms; c->total++;
+bool pulse_edge(struct counter *c, uint16_t t, uint32_t ms) {
+    uint32_t d = ms - c->last_ms; uint16_t q = (uint16_t)(t - c->last_t);
+    if (c->any && d <= 2 && q < DEAD_T) return false;
+    c->gap_us = !c->any ? 0 : d < 15 ? q / 4u : d < 4000000 ? d * 1000 : 4000000000u;      /* the timer wraps every 16.4 ms */
+    c->any = true; c->last_t = t; c->last_ms = ms; c->total++;
+    return true;
+}
+
+void shape_start(struct shape *p, uint16_t t) { p->open = true; p->start = t; }
+bool shape_end(struct shape *p, uint16_t t) {
+    uint16_t w = (uint16_t)(t - p->start); if (!p->open || w >= 0x8000) return false;       /* the end of an echo, or of the pulse before */
+    p->open = false; p->width = w; unsigned b = w / 8u; if (b >= BINS) b = BINS - 1;
+    if (p->bin[b] < 65535) p->bin[b]++;
+    p->avg = p->avg ? p->avg + w - p->avg / 16 : w * 16u;
     return true;
 }
 
@@ -62,7 +74,7 @@ void second_tick(struct counter *c) {
     c->cpm = (uint16_t)(c->sum > 65535 ? 65535 : c->sum);
 }
 
-void state_init(struct state *s) { *s = (struct state){ .tube = 2, .bright = 255 }; hv_init(&s->hv); }
+void state_init(struct state *s) { *s = (struct state){ .tube = 2, .bright = 255, .mode = 2 }; hv_init(&s->hv); }
 
 static void w16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void w32(uint8_t *p, uint32_t v) { w16(p, (uint16_t)v); w16(p + 2, (uint16_t)(v >> 16)); }
@@ -76,12 +88,13 @@ void snapshot(const struct state *s, uint8_t *o) {
     w16(o + REG_TARGET, h->target); o[REG_TUBE] = s->tube; w16(o + REG_VDD, h->vdd); w16(o + REG_CPM, s->n.cpm); w32(o + REG_UPTIME, s->uptime);
     o[REG_ADDR] = s->addr; o[REG_CAL] = (uint8_t)s->cal; o[REG_LEDMODE] = s->mode; o[REG_BRIGHT] = s->bright; o[REG_FAULT] = h->fault;
     for (int i = 0; i < LEDS; i++) o[REG_LED + i] = s->led[i];
+    w16(o + REG_WIDTH, (uint16_t)(s->shape.avg / 16));
 }
 
 bool addr_ok(uint8_t a) { return a >= 0x08 && a <= 0x77; }
 
 void reg_write(struct state *s, uint8_t reg, uint8_t v) {
-    if (reg >= REG_LED && reg < REG_LED + LEDS) { s->led[reg - REG_LED] = v; return; }
+    if (reg >= REG_LED && reg < REG_LED + LEDS) { s->led[reg - REG_LED] = v; if (s->mode > 1) s->mode = 0; return; }
     switch (reg) {
     case REG_CTRL: hv_request(&s->hv, v & 1); break;
     case REG_TARGET: s->target_lo = v; break;
@@ -92,7 +105,7 @@ void reg_write(struct state *s, uint8_t reg, uint8_t v) {
     case REG_CMD: if (v == CMD_CLEAR) s->clear = true; else if (v == CMD_SAVE) s->save = true; break;
     case REG_ADDR: if (!v || addr_ok(v)) s->addr = v; break;
     case REG_CAL: if ((int8_t)v >= -50 && (int8_t)v <= 50) s->cal = (int8_t)v; break;
-    case REG_LEDMODE: if (v <= 1) s->mode = v; break;
+    case REG_LEDMODE: if (v <= 2 + EFFECTS) s->mode = v; break;
     case REG_BRIGHT: s->bright = v; break;
     default: break;
     }

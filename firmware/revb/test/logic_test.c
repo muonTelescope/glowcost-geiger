@@ -4,6 +4,7 @@
 #include <string.h>
 #include <math.h>
 #include "shell.h"
+#include "fx.h"
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FAIL line %d: %s  ", __LINE__, #c); printf(__VA_ARGS__); puts(""); } } while (0)
 
@@ -54,8 +55,15 @@ int main(void) {
     hv_init(&h); hv_request(&h, true); m = (struct sim){ 0, 0, 1, 5e-6, 3.3, 1.2, 0, 0 }; run(&h, &m, 4000, 0); m.v = 460; m.f = 460 * .12 / 40.12; run(&h, &m, 5, 0); CHECK(h.ovp && !h.ontime, "trip"); run(&h, &m, 4000, 0); CHECK(!h.ovp && hv_ready(&h), "restart, %g V", m.v);
 
     /* pulses */
-    struct counter c = { 0 }; CHECK(pulse_edge(&c, 0, 0), "first"); CHECK(!pulse_edge(&c, 40, 0), "echo"); CHECK(pulse_edge(&c, 190, 0), "next"); CHECK(pulse_edge(&c, 200, 66), "timer wrapped to nearly the same value"); CHECK(pulse_edge(&c, 65500, 200) && pulse_edge(&c, 164, 200) && !pulse_edge(&c, 200, 200), "across the wrap"); CHECK(c.total == 5, "%u", c.total);
+    struct counter c = { 0 }; CHECK(pulse_edge(&c, 0, 0), "first"); CHECK(!pulse_edge(&c, 160, 0), "echo"); CHECK(pulse_edge(&c, 760, 0), "next"); CHECK(pulse_edge(&c, 800, 66), "timer wrapped to nearly the same value"); CHECK(pulse_edge(&c, 65500, 200) && pulse_edge(&c, 564, 200) && !pulse_edge(&c, 700, 200), "across the wrap"); CHECK(c.total == 5, "%u", c.total);
     c = (struct counter){ 0 }; for (int s = 0; s < 200; s++) { c.total += 7; second_tick(&c); } CHECK(c.cps == 7 && c.cpm == 420, "%u %u", c.cps, c.cpm); for (int s = 0; s < 60; s++) second_tick(&c); CHECK(!c.cpm && !c.sum, "%u", c.cpm);
+
+    /* pulse lengths: an echo's end, a late end and the timer's wrap must not spoil them */
+    struct shape h_ = { 0 }; CHECK(!shape_end(&h_, 50), "no pulse open"); shape_start(&h_, 65500); CHECK(shape_end(&h_, 44) && h_.width == 80 && h_.bin[10] == 1, "%u", h_.width); CHECK(!shape_end(&h_, 200), "echo"); shape_start(&h_, 100); CHECK(!shape_end(&h_, 90), "end of the one before"); CHECK(shape_end(&h_, 2100) && h_.bin[BINS - 1] == 1, "long");
+    c = (struct counter){ 0 }; pulse_edge(&c, 65000, 10); CHECK(pulse_edge(&c, 3464, 11) && c.gap_us == 1000, "%u", c.gap_us); CHECK(pulse_edge(&c, 0, 5011) && c.gap_us == 5000000, "%u", c.gap_us);
+    /* effects: every one lights something, none gets stuck, and the loop shows them all */
+    for (unsigned e = 1; e <= EFFECTS; e++) { struct fx f = { 0 }; unsigned any = 0, used = 0; uint8_t seen[LEDS] = { 0 }; for (int t = 0; t < 70000; t++) { fx_step(&f, e, t % 500 == 0); if (t > 66000) for (int i = 0; i < LEDS; i++) { any += f.out[i] > 100; seen[i] |= f.out[i] > 60; } } for (int i = 0; i < LEDS; i++) used += seen[i]; CHECK(any && used == LEDS, "effect %u lights %u", e, used); }
+    { struct fx f = { 0 }; unsigned shown = 0; for (int t = 0; t < FX_SHOW * EFFECTS; t++) { fx_step(&f, 0, 0); shown |= 1u << f.now; } CHECK(shown == (1u << EFFECTS) - 1, "%x", shown); }
 
     /* registers */
     struct state s; uint8_t o[REG_LEN], z[REG_LEN]; state_init(&s); snapshot(&s, o); CHECK(o[REG_ID] == 0x47 && !o[REG_CTRL] && !o[REG_STATUS], "defaults");
@@ -71,8 +79,11 @@ int main(void) {
     char a[OUT_MAX + 1]; unsigned n; state_init(&s);
 #define SAY(l, want) (n = shell_line(&s, l, a), a[n] = 0, !strcmp(a, want))
     CHECK(SAY("hv 1", "ok\r\n") && s.hv.on, "%s", a); CHECK(SAY("hv 0", "ok\r\n") && !s.hv.on, "%s", a); CHECK(a[0] && !SAY("hv 2", "ok\r\n") && !s.hv.on, "%s", a); CHECK(SAY("led 42 200", "ok\r\n") && s.led[41] == 200, "%s", a); CHECK(!SAY("led 43 1", "ok\r\n"), "%s", a);
-    CHECK(SAY("r 0 2", "47 13\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
+    CHECK(SAY("r 0 2", "47 14\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
     s.hv.on = true; CHECK(SAY("boot", "ok\r\n") && s.boot && !s.hv.on, "boot turns the voltage off first"); CHECK(!SAY("boot 1", "ok\r\n"), "boot takes no argument"); s.boot = false;
+    CHECK(s.mode == 0, "setting a light takes over"); CHECK(SAY("fx 3", "ok\r\n") && s.mode == 5, "%u", s.mode); CHECK(SAY("fx 0", "ok\r\n") && s.mode == 2 && !SAY("fx 12", "ok\r\n"), "%u", s.mode); reg_write(&s, REG_LEDMODE, 14); CHECK(s.mode == 2, "no such effect");
+    s.hv.on = true; CHECK(!SAY("check", "ok\r\n") && !s.check, "no self-test with the supply on"); s.hv.on = false; for (int i = 0; i < BINS; i++) s.shape.bin[i] = 65535; n = shell_line(&s, "shape", a); CHECK(n < OUT_MAX && a[n - 1] == '\n', "%u", n);
+    struct wave wv; memset(&wv, 255, sizeof wv); CHECK(wave_line(&wv, a) < OUT_MAX && event_line(&(struct event){ ~0u, ~0u, 65535 }, a) < OUT_MAX, "lines fit"); s.shape.avg = ~0u;
     unsigned x = 1; const char *bits[] = { "hv", "led", "r", "w", "all", "save", "clear", " ", "0", "1", "42", "0x1f", "65535", "99999", "-", "0x", "x" };
     for (int i = 0; i < 300000; i++) { char l[64] = ""; for (int j = 0; j < 7; j++) { x = x * 1103515245 + 12345; const char *w = bits[(x >> 16) % 17]; if (strlen(l) + strlen(w) + 2 < sizeof l) { strcat(l, w); if (x >> 30) strcat(l, " "); } } n = shell_line(&s, l, a); if (n > OUT_MAX) CHECK(0, "%u", n); }
     s.n.total = s.uptime = 0xFFFFFFFF; s.n.cps = s.n.cpm = s.hv.dv = 65535; CHECK(log_line(&s, a) < OUT_MAX, "log line fits");

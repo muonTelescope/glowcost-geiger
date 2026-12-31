@@ -1,4 +1,5 @@
 #include "shell.h"
+#include "fx.h"
 
 struct txt { char *p; unsigned n; };
 static void ch(struct txt *t, char c) { if (t->n < OUT_MAX) t->p[t->n++] = c; }
@@ -28,8 +29,18 @@ static bool end(const char *p) { while (*p == ' ') p++; return !*p; }
 unsigned log_line(const struct state *s, char *out) {
     struct txt t = { out, 0 }; uint8_t m[REG_LEN]; snapshot(s, m);
     str(&t, "s="); dec(&t, s->uptime); str(&t, " count="); dec(&t, s->n.total); str(&t, " cps="); dec(&t, s->n.cps); str(&t, " cpm="); dec(&t, s->n.cpm);
-    str(&t, " hv="); dec(&t, s->hv.dv / 10u); ch(&t, '.'); dec(&t, s->hv.dv % 10u); str(&t, " status=0x"); hex(&t, m[REG_STATUS]); str(&t, " fault="); dec(&t, s->hv.fault); str(&t, "\r\n");
+    str(&t, " hv="); dec(&t, s->hv.dv / 10u); ch(&t, '.'); dec(&t, s->hv.dv % 10u); str(&t, " status=0x"); hex(&t, m[REG_STATUS]); str(&t, " fault="); dec(&t, s->hv.fault); str(&t, " width="); dec(&t, s->shape.avg / 64); ch(&t, '.'); dec(&t, s->shape.avg / 16 % 4 * 25 / 10); str(&t, "\r\n");
     return t.n;
+}
+
+unsigned event_line(const struct event *e, char *out) {
+    struct txt t = { out, 0 }; str(&t, "p="); dec(&t, e->ms); str(&t, " gap="); dec(&t, e->gap_us); str(&t, " width="); dec(&t, e->width / 4u); ch(&t, '.'); dec(&t, e->width % 4u * 25 / 10); str(&t, "\r\n");
+    return t.n;
+}
+unsigned wave_line(const struct wave *w, char *out) {
+    struct txt t = { out, 0 }; str(&t, "w="); dec(&t, w->ms); str(&t, " lag="); dec(&t, w->lag); str(&t, " took="); dec(&t, w->took); ch(&t, ' ');
+    for (int i = 0; i < WAVE; i++) hex(&t, (uint8_t)(w->v[i] >> 4));
+    str(&t, "\r\n"); return t.n;
 }
 
 unsigned shell_line(struct state *s, const char *p, char *out) {
@@ -40,8 +51,12 @@ unsigned shell_line(struct state *s, const char *p, char *out) {
     else if (word(&p, "clear") && end(p)) reg_write(s, REG_CMD, CMD_CLEAR);
     else if (word(&p, "save") && end(p)) reg_write(s, REG_CMD, CMD_SAVE);
     else if (word(&p, "boot") && end(p)) { reg_write(s, REG_CTRL, 0); s->boot = true; }
-    else if (word(&p, "all") && num(&p, &a) && a <= 255 && end(p)) for (int i = 0; i < LEDS; i++) s->led[i] = (uint8_t)a;
-    else if (word(&p, "led") && num(&p, &a) && a >= 1 && a <= LEDS && num(&p, &b) && b <= 255 && end(p)) s->led[a - 1] = (uint8_t)b;
+    else if (word(&p, "all") && num(&p, &a) && a <= 255 && end(p)) for (int i = 0; i < LEDS; i++) reg_write(s, (uint8_t)(REG_LED + i), (uint8_t)a);
+    else if (word(&p, "led") && num(&p, &a) && a >= 1 && a <= LEDS && num(&p, &b) && b <= 255 && end(p)) reg_write(s, (uint8_t)(REG_LED + a - 1), (uint8_t)b);
+    else if (word(&p, "fx") && num(&p, &a) && a <= EFFECTS && end(p)) reg_write(s, REG_LEDMODE, (uint8_t)(2 + a));
+    else if (word(&p, "stream") && num(&p, &a) && a <= 1 && end(p)) s->stream = a;
+    else if (word(&p, "check") && end(p) && !s->hv.on) s->check = true;
+    else if (word(&p, "shape") && end(p)) { for (int i = 0; i < BINS; i++) { if (i) ch(&t, ' '); dec(&t, s->shape.bin[i]); } str(&t, "\r\n"); return t.n; }
     else if (word(&p, "r") && num(&p, &a) && num(&p, &b) && b >= 1 && b <= 32 && a + b <= REG_LEN && end(p)) {
         snapshot(s, m);
         for (uint32_t i = 0; i < b; i++) { if (i) ch(&t, ' '); hex(&t, m[a + i]); }
@@ -53,5 +68,5 @@ unsigned shell_line(struct state *s, const char *p, char *out) {
     } else goto bad;
     str(&t, "ok\r\n"); return t.n;
 bad:
-    str(&t, "? hv 0|1, clear, all 0-255, led 1-42 0-255, r REG N, w REG VALUE..., save, boot\r\n"); return t.n;
+    str(&t, "? hv 0|1, clear, all 0-255, led 1-42 0-255, fx 0-11, shape, stream 0|1, check, r REG N, w REG VALUE..., save, boot\r\n"); return t.n;
 }

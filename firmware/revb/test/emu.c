@@ -17,7 +17,7 @@ static int fails, checks;
 #define DIE(...) do { printf("STOP pc=%05x: ", pc); printf(__VA_ARGS__); puts(""); fails++; dead = true; } while (0)
 
 /* ---- blocks ---- */
-static uint32_t gpio[3][16], ahb, apb1, apb2, afio1, afioc, rstf, ien[4], adc2, adc_ch, adc_smp1, adc_smp2, adc3, stk[6], iw_k, iw_psc, iw_rl; static uint64_t adc_done, iw_t; static bool iw_on;
+static uint32_t gpio[3][16], ahb, apb1, apb2, afio1, afioc, rstf, ien[4], adc2, adc_ch, adc_smp1, adc_smp2, adc3, stk[6], iw_k, iw_psc, iw_rl; static uint64_t adc_done, iw_t, dma_t, hi_until, tube_t; static uint32_t dma[4]; static bool tube_was; static bool iw_on;
 static uint32_t t2[32], t3[32]; static double volts, sense, tube_a, vdd = 3.3; static bool open_divider; static uint8_t links = 3;
 static uint32_t cc1, cc2, latency, flctl, fladdr, buf[64]; static int klock = 2, mlock = 2, loaded, bootk = 2, booted; static bool bootsel; static bool cfg48, diag; static bool page_ok(uint32_t a) { return a == 0x0800F700 || (diag && a >= 0x08008000 && a < 0x0800A000 && !(a & 255)); }
 static uint16_t ic1, ic2, ioa, isr1, isr2, idr; static bool irx, itxw, sr1_read;
@@ -32,7 +32,7 @@ static void pins(void) {                            /* which light do the seven 
     if (n == 2 && hi >= 0 && lo >= 0) for (int i = 0; i < LEDS; i++) if (light[i] == (hi << 4 | lo)) now = i;
     if (now != lit_now) { if (lit_now >= 0) lit[lit_now] += cyc - lit_from; lit_now = now; lit_from = cyc; }
     static bool was; bool po = nib(PB, 0) == 1 && (gpio[PB][3] & 1); if (po && !was) { po_rise = cyc; po_count++; } if (!po && was) { double w = (cyc - po_rise) / 48.0; if (w < po_min) po_min = w; if (w > po_max) po_max = w; } was = po;
-    if (cyc - born > F * 1000000 / 4 && (nib(PA, 3) != 0xB || nib(PA, 4) != 0 || nib(PA, 6) != 4)) DIE("supply or pulse pins in the wrong mode: %08x", gpio[PA][0]);
+    if (cyc - born > F * 1000000 / 4 && (nib(PA, 3) != 0xB || nib(PA, 4) != 0 || (nib(PA, 6) != 4 && !(nib(PA, 6) == 8 && !(uint16_t)t2[16] && volts < 60)))) DIE("supply or pulse pins in the wrong mode: %08x", gpio[PA][0]);
 }
 static uint32_t rd(uint32_t a, int n);
 static void wr(uint32_t a, uint32_t v, int n);
@@ -42,7 +42,7 @@ static int pending(void) {
     if ((ic1 & 1) && (ic2 & 0x200) && irq(30) && ((isr1 & 0x12) || ((ic2 & 0x400) && ((isr1 & 0x40) || (isr1 & 0x80))))) return 30;
     if ((ic1 & 1) && (ic2 & 0x100) && irq(31) && (isr1 & 0x0F00)) return 31;
     if ((ub[6] & ub[2] & 7) && irq(45)) return 45;
-    if ((t3[0x10 / 4] & t3[0x0C / 4] & 2) && irq(54)) return 54;
+    if ((t3[0x10 / 4] & t3[0x0C / 4] & 6) && irq(54)) return 54;
     return 0;
 }
 static double ontime(void) { return (t2[0] & 1) && t2[8] >> 12 & 1 && t2[0x44 / 4] >> 15 && (t2[7] >> 12 & 7) == 6 && nib(PA, 3) == 0xB ? t2[16] / 48.0 : 0; }
@@ -55,14 +55,14 @@ static uint32_t io(uint32_t a, uint32_t v, bool w) {
         pins(); return 0;
     }
     if ((a & ~0x7Fu) == 0x40000000) { if (!(apb1 & 1)) DIE("TIM2 has no clock"); int r = (a & 0x7F) / 4; if (w) { t2[r] = v; if (r == 16 && v > 960) DIE("on-time %u above 20 us", v); if (r == 11 && v != 1599) DIE("period"); } return t2[r]; }
-    if ((a & ~0x7Fu) == 0x40000400) { if (!(apb1 & 2)) DIE("TIM3 has no clock"); int r = (a & 0x7F) / 4; if (r == 9) return cyc / F & 0xFFFF; if (w) { if (r == 4) t3[4] &= v; else t3[r] = v; return 0; } if (r == 13) t3[4] &= ~2u; return t3[r]; }
+    if ((a & ~0x7Fu) == 0x40000400) { if (!(apb1 & 2)) DIE("TIM3 has no clock"); int r = (a & 0x7F) / 4; if (r == 9) return cyc / (t3[10] + 1) & 0xFFFF; if (w) { if (r == 4) t3[4] &= v; else t3[r] = v; return 0; } if (r == 13) t3[4] &= ~2u; if (r == 14) t3[4] &= ~4u; return t3[r]; }
     if (a >= 0x40012400 && a <= 0x40012450) {
         if (!(apb2 >> 9 & 1)) DIE("ADC has no clock");
         switch (a & 0xFF) {
         case 0x00: return cyc >= adc_done && adc_done ? 2 : 0;
-        case 0x08: if (w) { if ((v & 1u << 22) && (adc2 & 1)) { if ((v >> 17 & 7) != 7 || !(v >> 20 & 1)) DIE("ADC trigger"); int s = adc_ch == 4 ? adc_smp2 >> 12 & 7 : adc_ch == 15 ? adc_smp1 >> 15 & 7 : 0; if (s != 7 || (adc3 & 0x1FF) != 0x7F) DIE("ADC sampling"); adc_done = cyc + (11 + 13) * 16; } adc2 = v & ~(1u << 22); } return adc2;
+        case 0x08: if (w) { if ((v & 1u << 22) && (v & 0x102)) { if ((v & 0x103) != 0x103 || adc_ch != 6 || (adc_smp2 >> 18 & 7) || (adc3 & 0x1FF) != 0x13 || !(ahb & 1) || dma[0] != 0x1581 || dma[2] != 0x4001244C || !dma[1]) DIE("ADC stream set up wrong: %x %x", v, dma[0]); dma_t = cyc + 68; } else if ((v & 1u << 22) && (adc2 & 1)) { if (v & 0x102) DIE("ADC still streaming"); if ((v >> 17 & 7) != 7 || !(v >> 20 & 1)) DIE("ADC trigger"); int s = adc_ch == 4 ? adc_smp2 >> 12 & 7 : adc_ch == 15 ? adc_smp1 >> 15 & 7 : 0; if (s != 7 || (adc3 & 0x1FF) != 0x7F) DIE("ADC sampling"); adc_done = cyc + (11 + 13) * 16; } adc2 = v & ~(1u << 22); } return adc2;
         case 0x0C: REG(adc_smp1); case 0x10: REG(adc_smp2); case 0x34: REG(adc_ch); case 0x50: REG(adc3); case 0x2C: return 0;
-        case 0x4C: { adc_done = 0; double s = adc_ch == 15 ? 1.2 : adc_ch == 4 ? sense : -1; if (s < 0) DIE("ADC channel %u", adc_ch); return (uint32_t)(fmin(s / vdd, 1) * 4095 + .5); }
+        case 0x4C: { adc_done = 0; double s = adc_ch == 15 ? 1.2 : adc_ch == 4 ? sense : adc_ch == 6 ? 0 : -1; if (s < 0) DIE("ADC channel %u", adc_ch); return (uint32_t)(fmin(s / vdd, 1) * 4095 + .5); }
         } DIE("ADC register %x", a);
     }
     if (a >= 0x40005400 && a <= 0x40005420) {
@@ -75,6 +75,7 @@ static uint32_t io(uint32_t a, uint32_t v, bool w) {
         case 0x18: if (!w && sr1_read) { isr1 &= ~2; sr1_read = false; } return isr2;
         } DIE("I2C register %x", a);
     }
+    if (a >= 0x40020008 && a <= 0x40020014) { if (!(ahb & 1)) DIE("DMA has no clock"); int r = (a - 0x40020008) / 4; if (w && r && (dma[0] & 1)) DIE("DMA changed while on"); REG(dma[r]); }
     switch (a) {
     case 0x40021004: if (w) { if (v) DIE("clock"); if (latency != 2) DIE("48 MHz before the flash wait states"); cfg48 = true; } return 0;
     case 0x40021014: REG(ahb); case 0x40021018: REG(apb2); case 0x4002101C: REG(apb1); case 0x40021024: if (w) { if (v >> 24 & 1) rstf = 0; } return rstf;
@@ -166,15 +167,20 @@ static void step(void) {
 
 /* ---- time: the counter, the supply, the watchdog, tube pulses ---- */
 static double pulse_every, edge_next; static uint64_t pulses, plant_t; static bool echo; static double peak;
-static void reset(uint32_t why) { memset(gpio, 0, sizeof gpio); for (int p = 0; p < 3; p++) gpio[p][0] = gpio[p][1] = gpio[p][7] = 0x44444444; memset(t2, 0, sizeof t2); memset(t3, 0, sizeof t3); memset(stk, 0, sizeof stk); memset(ien, 0, sizeof ien); memset(ub, 0, sizeof ub); ahb = apb1 = apb2 = afio1 = adc2 = latency = ic1 = ic2 = isr1 = isr2 = 0; iw_on = false; mstatus = 0; pc = 0; born = cyc; klock = mlock = 2; rstf = why; lit_now = -1; for (int i = 0; i < 32; i++) x[i] = 0xDEADBEEF; x[0] = 0; for (unsigned i = 0; i < sizeof ram; i++) ram[i] = rand(); }
+static void reset(uint32_t why) { memset(gpio, 0, sizeof gpio); for (int p = 0; p < 3; p++) gpio[p][0] = gpio[p][1] = gpio[p][7] = 0x44444444; memset(t2, 0, sizeof t2); memset(t3, 0, sizeof t3); memset(dma, 0, sizeof dma); memset(stk, 0, sizeof stk); memset(ien, 0, sizeof ien); memset(ub, 0, sizeof ub); ahb = apb1 = apb2 = afio1 = adc2 = latency = ic1 = ic2 = isr1 = isr2 = 0; iw_on = false; mstatus = 0; pc = 0; born = cyc; klock = mlock = 2; rstf = why; lit_now = -1; for (int i = 0; i < 32; i++) x[i] = 0xDEADBEEF; x[0] = 0; for (unsigned i = 0; i < sizeof ram; i++) ram[i] = rand(); }
 static int resets;
 static void tick(uint64_t to) {
     while (cyc < to && !dead) {
         uint64_t c0 = cyc; step(); uint32_t dc = cyc - c0;
         if (stk[0] & 1) { uint32_t o = stk[2]; stk[2] += dc; if (o < stk[4] && stk[2] >= stk[4]) { stk[1] = 1; if (stk[0] & 8) stk[2] = 0; } else if (o > stk[4] + 2000) DIE("light timer ran past its end: %u of %u", o, stk[4]); }
         while (plant_t < cyc) { plant_t += F * 100; double t = ontime(), c = 6.2e-9, e = .5 * c * volts * volts + 12.3e-5 * t * t * 1e-4 - volts * (volts / 20e6 + (volts > 330 ? tube_a : 0)) * 1e-4; volts = fmin(sqrt(fmax(e, 0) * 2 / c), 494); if (volts > peak) peak = volts; sense += ((open_divider ? 0 : volts * .12 / 40.12) - sense) * .1 / 12; }
+        bool hi = cyc < hi_until || (nib(PA, 6) == 8 && (gpio[PA][3] >> 6 & 1));
+        if (hi != tube_was) { tube_was = hi; tube_t = cyc; if ((t3[0] & 1) && (t3[8] >> (hi ? 0 : 4) & 1)) { if (t3[6] != 0x8281 || (t3[8] & 0xFF) != 0x31) DIE("capture set up wrong"); t3[hi ? 13 : 14] = (uint32_t)(cyc / (t3[10] + 1)) & 0xFFFF; t3[4] |= hi ? 2 : 4; } }
+        if ((adc2 & 0x102) == 0x102 && (dma[0] & 1) && dma[1] && cyc >= dma_t) {       /* a flat top, then a 3 us decay */
+            uint16_t q = (uint16_t)(4095 * (hi ? 1 : exp(-((cyc - tube_t) / 48.0) / 3))); unsigned k = (dma[3] & 0xFFFFFF) + 2 * (48 - dma[1]); if (dma[3] < 0x20000000 || k + 2 > sizeof ram) DIE("DMA address %x", dma[3]); memcpy(ram + k, &q, 2); dma[1]--; dma_t += 68;
+        }
         if (iw_on && cyc - iw_t > (uint64_t)(iw_rl + 1) * (4u << iw_psc) * 1024) { resets++; reset(1u << 29); }
-        if (pulse_every && cyc / 48.0 > edge_next) { bool on = volts > 330; if (on && (t3[0] & 1) && (t3[8] & 1)) { t3[13] = (uint32_t)(cyc / F) & 0xFFFF; t3[4] |= 2; } if (echo) { echo = false; edge_next += pulse_every - 40; } else { if (on) pulses++; echo = true; edge_next += 40; } }      /* each pulse rings once, 40 us later */
+        if (pulse_every && cyc / 48.0 > edge_next) { bool on = volts > 330; if (on) hi_until = cyc + F * (echo ? 3 : 20); if (echo) { echo = false; edge_next += pulse_every - 40; } else { if (on) pulses++; echo = true; edge_next += 40; } }      /* each pulse rings once, 40 us later */
     }
 }
 static void us(double u) { tick(cyc + (uint64_t)(u * F)); }
@@ -215,7 +221,7 @@ int main(int c, char **v) {
         FILE *o = fopen(v[2], "wb"); fwrite(flash + 0x8000, 1, 0x2000, o); fclose(o); printf("record after %.1f s, %d restart into the loader\n", cyc / 48e6, booted); return booted != 1;
     }
     us(100000); CHECK(!(afio1 >> 24 & 7), "SWD must stay open at first"); us(200000); CHECK(volts == 0 && ontime() == 0, "no voltage at power-up");
-    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x13, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
+    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x14, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
     put(A, REG_CTRL, 1); us(2000000); tube_a = 3e-6; us(300000); CHECK(fabs(volts - 400) < 5 && get(A, REG_STATUS, 1) == (ST_HV | ST_READY), "%g V status %x", volts, get(A, REG_STATUS, 1)); CHECK(fabs(get(A, REG_HV, 2) - 4000.0) < 50, "%u", get(A, REG_HV, 2)); CHECK(peak < 420, "%g", peak);
     printf("400 V: %.1f V after 2.3 s, peak %.1f, on-time %.1f us\n", volts, peak, ontime());
     /* pulses with an echo each, while the bus and every light are busy */
@@ -223,7 +229,7 @@ int main(int c, char **v) {
     uint32_t n0 = get(A, REG_COUNT, 4); CHECK(!n0, "%u", n0); memset(lit, 0, sizeof lit); uint64_t t0 = cyc; edge_next = cyc / 48.0 + 10; pulse_every = 2137; po_count = 0; stretch = 0;
     for (int i = 0; i < 200; i++) i2c_r(A, i % 0x20, b, 8); us(2100000); uint32_t cps = get(A, REG_CPS, 2); pulse_every = 0; us(1000); pins(); double T = cyc - t0;
     CHECK(get(A, REG_COUNT, 4) == pulses && pulses > 600, "%u counted, %llu sent", get(A, REG_COUNT, 4), (unsigned long long)pulses); CHECK(po_count == (int)pulses, "%d outputs", po_count); CHECK(po_min > 150 && po_max < 450, "pulse output %g to %g us", po_min, po_max); CHECK(fabs(cps - 468.0) < 4, "%u", cps); CHECK(stretch < 1000, "clock held %g us", stretch);
-    printf("pulses: %llu sent, %u counted; longest hold on the I2C clock %.0f us\n", (unsigned long long)pulses, get(A, REG_COUNT, 4), stretch);
+    CHECK(abs((int)get(A, REG_WIDTH, 2) - 80) <= 2, "length %u", get(A, REG_WIDTH, 2)); printf("pulses: %llu sent, %u counted; longest hold on the I2C clock %.0f us\n", (unsigned long long)pulses, get(A, REG_COUNT, 4), stretch);
     double worst = 0; for (int i = 0; i < LEDS; i++) { double x_ = (i * 6 + 5), on = 3 + floor(x_ * x_ * 177 / 65025), e = fabs(lit[i] / T * 8400 - on) ; if (e > worst) worst = e; } CHECK(worst < 6, "a light is %g us off", worst); printf("lights: all 42 within %.1f us of their set time\n", worst);
     for (int i = 0; i < 40; i++) { w[1] = 0; } memset(w + 1, 0, LEDS); i2c_w(A, w, LEDS + 1); us(20000); memset(lit, 0, sizeof lit); us(50000); uint64_t s = 0; for (int i = 0; i < LEDS; i++) s += lit[i]; CHECK(!s, "dark");
     /* USB: enumerate, open the port, read the log, type a command */
@@ -232,7 +238,11 @@ int main(int c, char **v) {
     int walk = 0, ends = 0; while (walk < 75 && b[walk]) { if (b[walk + 1] == 5) ends++; walk += b[walk]; } CHECK(walk == 75 && ends == 3, "descriptor chain %d, %d endpoints", walk, ends); CHECK(control(0x80, 6, 0x303, 0x409, 255, b) == 50 && b[2] == 'A', "serial number"); CHECK(control(0x80, 6, 0x600, 0, 10, b) == -1, "unknown descriptor must stall");
     CHECK(control(0, 9, 1, 0, 0, b) == 0, "configure"); uint8_t lc[7] = { 0, 0x4B, 0, 0, 0, 0, 8 }; CHECK(control(0x21, 0x20, 0, 0, 7, lc) == 0 && control(0xA1, 0x21, 0, 0, 7, b) == 7 && !memcmp(lc, b, 7), "line coding"); CHECK(control(0x21, 0x22, 3, 0, 0, b) == 0, "open");
     char t[4096]; intog = outtog = 0; serial(t, 4096, 1100000); CHECK(strstr(t, " count=") && strstr(t, " hv=") && strstr(t, "\r\n"), "log: %s", t); printf("USB log: %s", strstr(t, "s=") ? strstr(t, "s=") : "none\n");
-    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 13\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
+    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 14\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
+    /* a typed line for every pulse and the shape of most, with the supply on and off */
+    CHECK(uout(2, 0, "stream 1\r", 9, &outtog), "send"); edge_next = cyc / 48.0 + 10; pulse_every = 30011; serial(t, 4096, 400000); pulse_every = 0; int np = 0, nw = 0, good = 0; for (char *q = t; (q = strstr(q, "p=")); q++) if (q[-1] == '\n' && !strncmp(strstr(q, "width=") ?: "", "width=20.", 9)) np++; for (char *q = t; (q = strstr(q, "w=")); q++) { char *z = strstr(q, "took="); if (!z || !(z = strchr(z + 5, ' ')) || strlen(z) < 99) continue; nw++; good += !strncmp(z + 1, "ffffffffffff", 12) && !strncmp(z + 91, "000000", 6); }
+    CHECK(np >= 13 && nw >= 11 && good == nw, "%d pulses, %d shapes, %d right: %s", np, nw, good, t); printf("pulse stream: %d lengths, %d shapes; %.90s\n", np, nw, strstr(t, "w=") ? strstr(t, "w=") : "none");
+    CHECK(uout(2, 0, "stream 0\r", 9, &outtog), "send"); us(20000);
     int bad = outtog ^ 1; memcpy(ubuf(2), "hv 0\r", 5); CHECK(!uout(2, 0, "hv 0\r", 5, &bad), "repeat"); us(5000); CHECK(get(A, REG_CTRL, 1) == 1, "a repeated packet must be ignored");
     /* over-long line, then the port closed with data waiting */
     char lg[64]; memset(lg, 'a', 64); for (int i = 0; i < 3; i++) { uout(2, 0, lg, 64, &outtog); us(2000); } uout(2, 0, "\rr 0 1\r", 7, &outtog); serial(t, 4096, 20000); CHECK(strstr(t, "47\r\n") && !strchr(t, '?'), "%s", t); control(0x21, 0x22, 0, 0, 0, b); us(1200000); CHECK(get(A, REG_ID, 1) == 0x47, "alive with the port closed");
@@ -241,6 +251,10 @@ int main(int c, char **v) {
     CHECK(uout(2, 0, "boot\r", 5, &outtog), "send"); us(60000); CHECK(booted == 1, "boot command: %d restarts into the loader", booted); klock = 2;
     volts = sense = tube_a = 0; links = 0; reset(0); us(300000); CHECK(get(0x44, REG_ID, 1) == 0x47 && (int8_t)get(0x44, REG_CAL, 1) == -10, "stored settings"); CHECK(!volts && !get(0x44, REG_CTRL, 1), "off again after a reset"); put(0x44, REG_ADDR, 0); put(0x44, REG_CAL, 0); put(0x44, REG_CMD, CMD_SAVE); us(50000);
     for (int i = 0; i < 4; i++) { links = i; reset(0); us(300000); CHECK(get(0x2F + (3 - i), REG_ID, 1) == 0x47, "links %d", i); }
+    /* power-up: the lights run by themselves; the self-test gives one 20 us pulse; setting a light stops the show */
+    CHECK(get(A, REG_LEDMODE, 1) == 2, "loops after a reset"); memset(lit, 0, sizeof lit); us(3000000); int on_ = 0; for (int i = 0; i < LEDS; i++) on_ += lit[i] > 0; CHECK(on_ == LEDS, "%d lights used", on_);
+    ub[6] |= 1; us(100); control(0, 5, 9, 0, 0, b); control(0, 9, 1, 0, 0, b); control(0x21, 0x22, 3, 0, 0, b); intog = outtog = 0; put(A, REG_CMD, CMD_CLEAR); us(5000); CHECK(uout(2, 0, "check\r", 6, &outtog), "send"); us(20000); CHECK(get(A, REG_COUNT, 4) == 1 && get(A, REG_WIDTH, 2) >= 78 && get(A, REG_WIDTH, 2) < 130, "self-test: %u counts of %u", get(A, REG_COUNT, 4), get(A, REG_WIDTH, 2));
+    put(A, REG_LED, 9); us(20000); CHECK(get(A, REG_LEDMODE, 1) == 0, "host takes over"); memset(lit, 0, sizeof lit); us(50000); CHECK(lit[0] && !lit[5], "only the host's light");
     /* faults */
     open_divider = true; peak = 0; put(A, REG_CTRL, 1); us(2500000); CHECK(get(A, REG_FAULT, 1) == 1 && !ontime() && peak <= 494, "open divider: fault %u, %g V", get(A, REG_FAULT, 1), peak); put(A, REG_CTRL, 0); CHECK(!get(A, REG_FAULT, 1), "cleared"); open_divider = false;
     put(A, REG_CTRL, 1); us(1500000); CHECK(ontime() > 0, "running"); put(A, REG_CTRL, 0); us(300); CHECK(!ontime(), "stops at once");

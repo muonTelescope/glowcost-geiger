@@ -30,6 +30,27 @@ Debug port, not tried yet: a WCH-LinkE on the TC2030 pads or the pads underneath
 - Between 330 V and the target it keeps counting at full drive, and the ready flag in `STATUS` stays off.
 - A watchdog resets the chip if the loop stops, which also turns the voltage off.
 - Pulses closer than 100 µs count as one.
+- After a reset the lights loop through the effects until a host sets one.
+
+## Light effects
+
+After a reset the board shows each effect for 14 s: 1 comets, 2 breathing, 3 ripples, 4 swell, 5 scanner, 6 crossing lights, 7 twinkling, 8 radioactive decay (each light goes out at random), 9 fill and drain, 10 particle tracks, 11 heartbeat. Every counted pulse adds a spark on top. `fx 8` holds one, `fx 0` loops again.
+
+![The effects over time](../../docs/images/revb/light-effects.png)
+
+Each strip is one effect, from 1 at the top to 11: time runs to the right for 14 s, and the 42 lights are stacked in order round the ring. Drawn from the firmware's own code by `make strips`.
+
+## Pulse shapes
+
+The controller measures more than the count:
+
+- **Length** of every pulse at the pin, in 0.25 µs steps, by the timer. `shape` prints how many fell in each 2 µs step.
+- **Time since the pulse before**, in steps of 1 µs below 15 ms and 1 ms above.
+- **Shape** of most pulses: 48 readings of the pin, one every 1.42 µs, starting about 8 µs after the edge. Pulses that arrive while the converter reads the supply (about 5 % of the time) or is still busy with the last shape get only a length.
+
+`stream 1` prints all of this as it happens; `bench/pulses.py` saves it. `check` sends a test pulse through the pin's own pull-up, with the supply off.
+
+The start of the pulse is not recorded and its top is cut off, because the pin clamps at about 3.6 V. The length still grows with the charge in the pulse. A Geiger tube gives nearly the same pulse whatever the particle, so none of this shows energy or particle type. It can show the tube's dead and recovery time, extra pulses that follow a real one, interference, and a tube that is ageing or running at the wrong voltage. No tube has been measured yet.
 
 ## Registers
 
@@ -53,14 +74,15 @@ I²C address `0x2F`, plus 1 and 2 for the links underneath, or the stored addres
 | 0x16 | UPTIME | R | seconds, 32 bit |
 | 0x1A | ADDR | RW | own address, 0 = use the links; used from the next reset once stored |
 | 0x1B | CAL | RW | voltage correction in 0.1 %, −50 to 50 |
-| 0x1C | LEDMODE | RW | 0 lights as written, 1 flash on each pulse |
+| 0x1C | LEDMODE | RW | 0 lights as written, 1 flash on each pulse, 2 loop through the effects (after a reset), 3 to 13 hold effect 1 to 11. Writing any light goes back to 0 |
 | 0x1D | BRIGHT | RW | overall brightness |
 | 0x1E | FAULT | R | 1 no sense signal, 2 voltage too low, 3 ADC |
 | 0x20 to 0x49 | LED | RW | brightness of lights 1 to 42 |
+| 0x4A | WIDTH | R | average length of recent pulses, 0.25 µs, 16 bit |
 
 ## USB
 
-A serial port. It prints one line a second (`s=5 count=1081 cps=333 cpm=1081 hv=400.1 status=0x15 fault=0`) and takes these commands: `hv 1`, `hv 0`, `clear`, `all N`, `led N V`, `r REG N`, `w REG V ...`, `save`, `boot`.
+A serial port. It prints one line a second (`s=5 count=1081 cps=333 cpm=1081 hv=400.1 status=0x15 fault=0 width=20.0`) and takes these commands: `hv 1`, `hv 0`, `clear`, `all N`, `led N V`, `fx N`, `shape`, `stream 0|1`, `check`, `r REG N`, `w REG V ...`, `save`, `boot`.
 
 The USB ID 1209:0001 is for private testing only. Get a real one before giving boards to anyone.
 

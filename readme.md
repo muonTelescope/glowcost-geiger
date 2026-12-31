@@ -261,8 +261,8 @@ About 7.7 KB of C with no vendor library. It runs the supply, counts pulses, dri
 
 | Test | Result |
 |---|---|
-| Logic checks against a supply model | 115,833 passed |
-| The real binary in a chip emulator | 95 passed |
+| Logic checks against a supply model | 115,859 passed |
+| The real binary in a chip emulator | 113 passed |
 | Pulses in the emulator, with echoes | 1,081 sent, 1,081 counted |
 | Longest hold on the I²C clock | 27 µs (Muon3 allows 5 ms) |
 

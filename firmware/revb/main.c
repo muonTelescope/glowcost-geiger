@@ -5,28 +5,29 @@
 #include "shell.h"
 #include "usb.h"
 #include "lights.h"
+#include "fx.h"
 
 #define CFG_FLASH 0x0800F700u
 #define SLOT 200            /* us per light: all 42 repeat 119 times a second */
 static struct state S;
 static volatile uint32_t ms; static volatile uint16_t flash_ms; static volatile uint8_t out_slots;
-static uint8_t on_us[LEDS];
+static uint8_t on_us[LEDS]; static struct fx fx;
 
 void *memcpy(void *d, const void *s, unsigned n) { uint8_t *a = d; const uint8_t *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, unsigned n) { uint8_t *a = d; while (n--) *a++ = (uint8_t)c; return d; }
 
 /* ---- lights ---- */
 /* 4 = input, floating; 1 = output. PA3 stays the timer output, PA4 analog, PA6 input; unused pins are pulled. */
-#define PA_IDLE 0x8480B000u
+static volatile uint32_t pa_idle = 0x8480B000u;     /* the self-test briefly turns on the pull-up of PA6 */
 #define PB_IDLE 0x88888881u
 static uint32_t cfg_pa, cfg_pbl, cfg_pbh;
-static void lights_off(void) { GPIO(PA, CFGLR) = PA_IDLE | 0x444; GPIO(PB, CFGLR) = (PB_IDLE & ~0xF0F0u) | 0x4040; GPIO(PB, CFGHR) = 0x88844888; }
+static void lights_off(void) { GPIO(PA, CFGLR) = pa_idle | 0x444; GPIO(PB, CFGLR) = (PB_IDLE & ~0xF0F0u) | 0x4040; GPIO(PB, CFGHR) = 0x88844888; }
 static void drive(unsigned l, bool high) {
     unsigned p = line[l].pin; GPIO(line[l].port, BSHR) = high ? 1u << p : 0x10000u << p;
     if (line[l].port == PA) cfg_pa ^= 5u << (4 * p); else if (p < 8) cfg_pbl ^= 5u << (4 * p); else cfg_pbh ^= 5u << (4 * (p - 8));     /* 4 -> 1 */
 }
 static void light_on(unsigned i) {
-    cfg_pa = PA_IDLE | 0x444; cfg_pbl = (PB_IDLE & ~0xF0F0u) | 0x4040; cfg_pbh = 0x88844888;
+    cfg_pa = pa_idle | 0x444; cfg_pbl = (PB_IDLE & ~0xF0F0u) | 0x4040; cfg_pbh = 0x88844888;
     drive(light[i] >> 4, true); drive(light[i] & 15, false);
     GPIO(PA, CFGLR) = cfg_pa; GPIO(PB, CFGLR) = cfg_pbl; GPIO(PB, CFGHR) = cfg_pbh;
 }
@@ -39,7 +40,6 @@ static void light_on(unsigned i) {
 #endif
 ISR(systick_isr) {
     static uint8_t led, on, fifth; uint32_t cmp;
-    STK_SR = 0;
     if (on) { lights_off(); cmp = (SLOT - on) * 48u - 1; on = 0; }
     else {
         if (++fifth >= 5) { fifth = 0; ms++; if (flash_ms) flash_ms--; }
@@ -50,12 +50,32 @@ ISR(systick_isr) {
     }
     STK_CMPLR = cmp;
     if (STK_CNTL >= cmp) STK_CNTL = 0;              /* another interrupt held this one up past the new end */
+    STK_SR = 0;                                     /* only now: the old, shorter end may have passed again meanwhile, which would cut the next slot short */
+}
+
+/* ---- pulse shape: from each edge on, the converter reads the pulse pin 48 times by itself, unless it is busy with the supply ---- */
+#define ADC_REST (7u << 17 | 1u << 20 | 1)
+static struct wave wave; static uint16_t wave_t; static volatile bool adc_busy, wave_on; static struct event ev[16]; static volatile uint8_t ev_in;
+static void wave_begin(uint16_t t) {
+    ADC_CTLR3 = 0x13; ADC_RSQR3 = 6;                /* 12 MHz, shortest sampling */
+    DMA_CFGR1 = 0; DMA_PADDR1 = 0x4001244C; DMA_MADDR1 = (uint32_t)wave.v; DMA_CNTR1 = WAVE; DMA_CFGR1 = 1u << 12 | 1u << 10 | 1u << 8 | 1u << 7 | 1;     /* 16 bit, to memory */
+    ADC_CTLR2 = ADC_REST | 1u << 8 | 2 | 1u << 22;
+    wave_t = t; wave.ms = ms; wave.lag = (uint16_t)(TIM3(T_CNT) - t); wave_on = true;
+}
+static void wave_end(void) {                        /* waits for the last reading, at most 0.2 ms, then gives the converter back */
+    uint16_t t = (uint16_t)(wave_t + wave.lag), n; do n = (uint16_t)(TIM3(T_CNT) - t); while (DMA_CNTR1 && n < 800);
+    wave.took = n; ADC_CTLR2 = ADC_REST; DMA_CFGR1 = 0; t = TIM3(T_CNT); while ((uint16_t)(TIM3(T_CNT) - t) < 16);
+    (void)ADC_RDATAR; ADC_CTLR3 = 0x7F;
 }
 
 /* ---- tube pulses: the timer stamps each rising edge, so a late interrupt cannot double-count ---- */
 ISR(tim3_isr) {
-    uint16_t t = (uint16_t)TIM3_CH1CVR; TIM3(T_INTFR) = 0;
-    if (pulse_edge(&S.n, t, ms)) { GPIO(PB, BSHR) = 1; out_slots = 2; flash_ms = 40; }
+    uint16_t f = TIM3(T_INTFR); TIM3(T_INTFR) = (uint16_t)~f;
+    if (f & 2) {
+        uint16_t t = (uint16_t)TIM3_CH1CVR;
+        if (pulse_edge(&S.n, t, ms)) { GPIO(PB, BSHR) = 1; out_slots = 2; flash_ms = 40; shape_start(&S.shape, t); if (!adc_busy && !wave_on) wave_begin(t); }
+    }
+    if ((f & 4) && shape_end(&S.shape, (uint16_t)TIM3_CH2CVR)) { ev[ev_in & 15] = (struct event){ S.n.last_ms, S.n.gap_us, S.shape.width }; ev_in++; }
 }
 
 /* ---- I2C slave ---- */
@@ -107,6 +127,11 @@ static void save(void) {
     flash_page(CFG_FLASH, w, 2); I2C_CTLR1 = 0x401; irq_restore(s);
 }
 
+static void self_test(void) {                       /* a 20 us pulse from the pin's own pull-up, through the same path as a tube pulse; only with the supply off */
+    uint32_t s = irq_off(); GPIO(PA, BSHR) = 1u << 6; pa_idle = 0x8880B000u; GPIO(PA, CFGLR) = (GPIO(PA, CFGLR) & ~(15u << 24)) | 8u << 24; irq_restore(s);
+    uint16_t t = TIM3(T_CNT); while ((uint16_t)(TIM3(T_CNT) - t) < 80);
+    s = irq_off(); pa_idle = 0x8480B000u; GPIO(PA, CFGLR) = (GPIO(PA, CFGLR) & ~(15u << 24)) | 4u << 24; GPIO(PA, BCR) = 1u << 6; irq_restore(s);
+}
 static void wait_ms(uint32_t n);
 static void to_bootloader(void) {                   /* restart into the chip's own USB loader, so an update needs no BOOT link */
     TIM2_CH4CVR = 0; wait_ms(20); irq_off(); USB8(U_BASE) = 0; GPIO(PC, CFGXR) = 0x44444444;     /* let go of D+, so the computer sees the board leave */
@@ -143,7 +168,7 @@ void fault_c(uint32_t cause, uint32_t epc) { TIM2_CH4CVR = 0; D.cause = cause; D
 int main(void) {
     FLASH_ACTLR = 2; RCC_CFGR0 = 0;                 /* flash wait states first, then 48 MHz */
     IWDG_CTLR = 0x5555; IWDG_PSCR = 3; IWDG_RLDR = 733; IWDG_CTLR = 0xCCCC;      /* about 0.5 s */
-    RCC_AHBPCENR = RCC_AHBPCENR | 1u << 12 | 1u << 17; RCC_APB2PCENR = 1 | 7u << 2 | 1u << 9; RCC_APB1PCENR = 3u | 1u << 21;
+    RCC_AHBPCENR = RCC_AHBPCENR | 1 | 1u << 12 | 1u << 17; RCC_APB2PCENR = 1 | 7u << 2 | 1u << 9; RCC_APB1PCENR = 3u | 1u << 21;
     state_init(&S); S.wdt = RCC_RSTSCKR >> 29 & 1; RCC_RSTSCKR = 1u << 24;
 
 #ifdef DIAG
@@ -155,8 +180,8 @@ int main(void) {
     lights_off(); GPIO(PC, CFGHR) = 0x88444444; GPIO(PC, CFGXR) = 0x44444484;                             /* SWD still works until the I2C pins are set below */
     R16(0x4002700C) = R16(0x4002700E) = 3u << 2;    /* these two pins also have their own 80 uA pull-ups */
 
-    TIM3(T_PSC) = 47; TIM3(T_ATRLR) = 0xFFFF; TIM3(T_CHCTLR1) = 0x81; TIM3(T_CCER) = 1; TIM3(T_SWEVGR) = 1; TIM3(T_CTLR1) = 1; TIM3(T_INTFR) = 0; TIM3(T_DMAINTENR) = 2;     /* 1 us steps, 1 us filter */
-    ADC_CTLR3 = 0x7F; ADC_SAMPTR1 = 7u << 15; ADC_SAMPTR2 = 7u << 12; ADC_RSQR1 = 0; ADC_CTLR2 = 7u << 17 | 1u << 20 | 1;                                               /* 3 MHz, longest sampling */
+    TIM3(T_PSC) = 11; TIM3(T_ATRLR) = 0xFFFF; TIM3(T_CHCTLR1) = 0x8281; TIM3(T_CCER) = 0x31; TIM3(T_SWEVGR) = 1; TIM3(T_CTLR1) = 1; TIM3(T_INTFR) = 0; TIM3(T_DMAINTENR) = 6;     /* 0.25 us steps, 1 us filter; channel 1 stamps the start, channel 2 the end */
+    ADC_CTLR3 = 0x7F; ADC_SAMPTR1 = 7u << 15; ADC_SAMPTR2 = 7u << 12; ADC_RSQR1 = 0; ADC_CTLR2 = ADC_REST;                                               /* 3 MHz, longest sampling */
     STK_CNTL = 0; STK_CNTH = 0; STK_CMPHR = 0; STK_CMPLR = SLOT * 48 - 1; STK_SR = 0; STK_CTLR = 0xF;
     IRQ_ON(IRQ_SYSTICK); IRQ_ON(IRQ_TIM3); irq_restore(8);
 
@@ -170,7 +195,7 @@ int main(void) {
     AFIO_PCFR1 = 4u << 24 | 3u << 2; GPIO(PC, CFGXR) = 0x4444BB84; i2c_init(); IRQ_ON(IRQ_I2C_EV); IRQ_ON(IRQ_I2C_ER);
     usb_init();
 
-    uint32_t t_hv = ms, t_hv00 = ms, fed = ms; char text[64], out[OUT_MAX]; unsigned n = 0; bool skip = false;
+    uint32_t t_hv = ms, t_hv00 = ms, fed = ms; uint32_t seen = 0; uint8_t ev_out = 0, frame = 0; char text[64], out[OUT_MAX]; unsigned n = 0; bool skip = false;
     for (;;) {
         if (ms != fed) { fed = ms; IWDG_CTLR = 0xAAAA; }     /* fed only while the light and time interrupt runs too */
         i2c_watch(); usb_poll();
@@ -178,13 +203,21 @@ int main(void) {
         D.ms = ms; D.pc = GPIO(PC, INDR); D.udev = USB8(U_UDEV); D.mis = USB8(U_MIS); D.uctl = USB_CTRL(0); D.i2c = I2C_STAR2; D.vdd = S.hv.vdd; D.dv = S.hv.dv; D.pulses = S.n.total;
         if (ms > 12000 && !usb_configured()) diag_dump();
 #endif
-        if (S.clear) { uint32_t s = irq_off(); S.clear = false; S.n.total = S.n.seen = 0; irq_restore(s); }
+        if (S.clear) { uint32_t s = irq_off(); S.clear = false; S.n.total = S.n.seen = seen = 0; memset(&S.shape, 0, sizeof S.shape); irq_restore(s); }
         if (S.boot) to_bootloader();
         if (S.save) { S.save = false; save(); }
+        if (wave_on) {
+            wave_end(); if (S.stream) usb_write(out, wave_line(&wave, out));
+            wave_on = false;
+        }
+        if (S.check) { S.check = false; if (!S.hv.on && S.hv.dv < 500) self_test(); }
+        while (ev_out != ev_in) { if ((uint8_t)(ev_in - ev_out) > 16) ev_out = (uint8_t)(ev_in - 16); struct event e = ev[ev_out++ & 15]; if (S.stream) usb_write(out, event_line(&e, out)); }
         if (ms - t_hv >= 5) {
-            t_hv += 5; uint32_t ref = adc_sum(15, 16), sense = adc_sum(4, 16), s = irq_off();
+            adc_busy = true; if (wave_on) { adc_busy = false; continue; }      /* a pulse got in first */
+            t_hv += 5; uint32_t ref = adc_sum(15, 16), sense = adc_sum(4, 16); adc_busy = false; uint32_t s = irq_off();
             hv_step(&S.hv, sense, ref, 16, S.cal); TIM2_CH4CVR = PULSE(S.hv.ontime); S.usb = usb_configured(); irq_restore(s);
-            for (unsigned i = 0; i < LEDS; i++) on_us[i] = light_us(S.led[i], S.bright);
+            if (S.mode > 1 && (frame ^= 1)) { uint32_t n_ = S.n.total; fx_step(&fx, S.mode - 2u, n_ - seen); seen = n_; }
+            const uint8_t *v = S.mode > 1 ? fx.out : S.led; for (unsigned i = 0; i < LEDS; i++) on_us[i] = light_us(v[i], S.bright);
         }
         if (!S.hv.on) TIM2_CH4CVR = 0;              /* off without waiting for the next step */
         if (ms - t_hv00 >= 1000) { t_hv00 += 1000; uint32_t s = irq_off(); S.uptime++; second_tick(&S.n); irq_restore(s); usb_write(out, log_line(&S, out)); }
