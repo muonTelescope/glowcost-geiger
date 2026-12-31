@@ -8,6 +8,10 @@ build/geiger.elf: $(SRC) $(wildcard *.h) link.ld lights.h | build
 	riscv64-elf-size $@
 build/geiger.bin: build/geiger.elf
 	riscv64-elf-objcopy -O binary $< $@
+diag: build/diag.bin
+build/diag.bin: $(SRC) $(wildcard *.h) link.ld lights.h | build
+	$(CC) $(F) -DDIAG -nostdlib -T link.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments $(SRC) -lgcc -o build/diag.elf
+	riscv64-elf-objcopy -O binary build/diag.elf $@
 lights.h: lights.py ../../pcb/revb/circuit.py
 	python3 lights.py
 build:
@@ -23,4 +27,4 @@ trace: | build
 	cc -std=c11 -O1 -w -I. test/trace.c logic.c shell.c -lm -o build/trace && build/trace > ../../sim/revb/loop.csv
 clean:
 	rm -rf build
-.PHONY: all test trace clean
+.PHONY: all diag test trace clean

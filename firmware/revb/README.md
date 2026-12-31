@@ -1,6 +1,6 @@
 # Firmware for board 0v1 (CH32X035F8U6)
 
-Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It has only run in an emulator so far, never on a real chip.
+Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The supply, the tube input and I²C have only run in the emulator so far.
 
 ```
 make            # builds build/geiger.bin (needs riscv64-elf-gcc, from Homebrew)
@@ -9,7 +9,18 @@ make test       # logic tests on the computer, then the real binary in the emula
 
 ## Loading it
 
-USB: bridge the BOOT link while plugging in, then load `build/geiger.bin` with WCHISPTool or `wchisp`. Debug port: a WCH-LinkE on the TC2030 pads or the pads underneath, during the first 200 ms after power-up. After that the two debug pins become I²C. None of this has been tried yet.
+```
+python3 flash.py build/geiger.bin       # needs only libusb, from Homebrew
+```
+
+- **New board:** start the command, then plug the board in. A blank chip waits in its USB loader for about 10 seconds.
+- **Board with firmware 0x11 or later:** just run the command. It sends `boot` over USB and the chip restarts into its loader.
+- **Neither works:** bridge the BOOT link while plugging in.
+- macOS may ask to allow the accessory, separately for the loader and for the running board.
+
+Debug port, not tried yet: a WCH-LinkE on the TC2030 pads or the pads underneath, during the first 200 ms after power-up. After that the two debug pins become I²C.
+
+`make diag` builds a version for USB trouble. If USB does not come up in 12 seconds it stores the USB events and main registers at 0x8000 and restarts into the loader. Once USB works, `p 8000` prints 8 words from there, and `flash.py --decode` explains a saved copy.
 
 ## Behaviour
 
@@ -26,7 +37,7 @@ I²C address `0x2F`, plus 1 and 2 for the links underneath, or the stored addres
 | Reg | Name | | Meaning |
 |---|---|---|---|
 | 0x00 | ID | R | 0x47 |
-| 0x01 | FW | R | 0x10 |
+| 0x01 | FW | R | 0x11 |
 | 0x02 | STATUS | R | 1 voltage on, 2 over-voltage, 4 ready, 8 failed, 16 USB open, 32 last reset was the watchdog |
 | 0x03 | CTRL | RW | 1 = high voltage on |
 | 0x04 | COUNT | R | total pulses, 32 bit |
@@ -48,11 +59,11 @@ I²C address `0x2F`, plus 1 and 2 for the links underneath, or the stored addres
 
 ## USB
 
-A serial port. It prints one line a second (`s=5 count=1081 cps=333 cpm=1081 hv=400.1 status=0x15 fault=0`) and takes these commands: `hv 1`, `hv 0`, `clear`, `all N`, `led N V`, `r REG N`, `w REG V ...`, `save`.
+A serial port. It prints one line a second (`s=5 count=1081 cps=333 cpm=1081 hv=400.1 status=0x15 fault=0`) and takes these commands: `hv 1`, `hv 0`, `clear`, `all N`, `led N V`, `r REG N`, `w REG V ...`, `save`, `boot`.
 
 The USB ID 1209:0001 is for private testing only. Get a real one before giving boards to anyone.
 
 ## What the tests cover
 
 `test/logic_test.c` runs the control loop against a model of the supply, from the weakest to the strongest board in the tolerance simulation: start-up, jumps in tube current, faults, pulse counting, and random register and command input.
-`test/emu.c` runs the actual binary on a model of the chip: clocks, pins, I²C, USB, flash, watchdog and every light. The model was written from the same manual as the firmware, so a misreading of the manual would pass both. Bring the first board up with the clip empty and a high-impedance probe.
+`test/emu.c` runs the actual binary on a model of the chip: clocks, pins, I²C, USB, flash, watchdog and every light. The model was written from the same manual as the firmware, so a misreading of the manual would pass both. That happened once: the real chip reports an old endpoint number with a USB SETUP packet, which the first firmware took for a packet to another endpoint and ignored. The emulator now does the same. Bring the first board up with the clip empty and a high-impedance probe.

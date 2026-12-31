@@ -29,7 +29,7 @@ struct counter { volatile uint32_t total; uint32_t seen; uint16_t last_us; uint3
 bool pulse_edge(struct counter *c, uint16_t us, uint32_t ms);
 void second_tick(struct counter *c);
 
-struct state { struct hv hv; struct counter n; uint32_t uptime; uint8_t tube, mode, bright, addr; int8_t cal; uint8_t led[LEDS]; bool usb, wdt, clear, save; uint8_t target_lo; };
+struct state { struct hv hv; struct counter n; uint32_t uptime; uint8_t tube, mode, bright, addr; int8_t cal; uint8_t led[LEDS]; bool usb, wdt, clear, save, boot; uint8_t target_lo; };
 void state_init(struct state *s);
 void snapshot(const struct state *s, uint8_t *out);     /* REG_LEN bytes */
 void reg_write(struct state *s, uint8_t reg, uint8_t v);

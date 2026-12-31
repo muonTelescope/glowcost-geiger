@@ -31,6 +31,12 @@ static void light_on(unsigned i) {
     GPIO(PA, CFGLR) = cfg_pa; GPIO(PB, CFGLR) = cfg_pbl; GPIO(PB, CFGHR) = cfg_pbh;
 }
 
+#ifdef DIAG
+#include "diag.h"
+#define TALLY(x) D.x++
+#else
+#define TALLY(x)
+#endif
 ISR(systick_isr) {
     static uint8_t led, on, fifth; uint32_t cmp;
     STK_SR = 0;
@@ -59,13 +65,14 @@ static void i2c_init(void) {
     I2C_CTLR2 = 48 | 0x700; I2C_OADDR1 = (uint16_t)(address << 1); I2C_CTLR1 = 1; I2C_CTLR1 = 0x401;
 }
 ISR(i2c_ev_isr) {
+    TALLY(n_ev);
     uint16_t sr = I2C_STAR1; i2c_ms = ms;
     if (sr & 2) { if (I2C_STAR2 & 4) snapshot(&S, snap); else first = true; }
     if (sr & 0x40) { uint8_t d = (uint8_t)I2C_DATAR; if (first) { ptr = d; first = false; } else { reg_write(&S, ptr, d); if (ptr < 255) ptr++; } }
     if (sr & 0x10) I2C_CTLR1 = I2C_CTLR1 | 1;
     if ((sr & 0x80) && (I2C_STAR2 & 4)) { I2C_DATAR = ptr < REG_LEN ? snap[ptr] : 0; if (ptr < 255) ptr++; }
 }
-ISR(i2c_er_isr) { if (I2C_STAR1 & 0x400) ptr--; I2C_STAR1 = 0; }       /* the byte loaded after the last one read was never sent */
+ISR(i2c_er_isr) { TALLY(n_er); if (I2C_STAR1 & 0x400) ptr--; I2C_STAR1 = 0; }       /* the byte loaded after the last one read was never sent */
 static void i2c_watch(void) {                       /* restart the block if the bus has looked busy to it for 100 ms without a single event */
     static uint32_t since; if (!(I2C_STAR2 & 2)) since = ms;
     if (ms - since > 100 && ms - i2c_ms > 100) { uint32_t s = irq_off(); i2c_init(); irq_restore(s); since = ms; }
@@ -84,20 +91,49 @@ static uint32_t adc_sum(unsigned ch, unsigned n) {  /* 0 when the converter does
 
 /* ---- saved settings ---- */
 static void flash_wait(void) { while (FLASH_STATR & 1); FLASH_STATR = 0x20; }
+static void flash_page(uint32_t at, const uint32_t *w, unsigned n) {       /* erase and write 256 bytes; the words after n stay blank. Call with interrupts off. */
+    FLASH_KEYR = 0x45670123; FLASH_KEYR = 0xCDEF89AB; FLASH_MODEKEYR = 0x45670123; FLASH_MODEKEYR = 0xCDEF89AB;
+    FLASH_CTLR = 1u << 17; FLASH_ADDR = at; FLASH_CTLR = 1u << 17 | 1u << 6; flash_wait();
+    FLASH_CTLR = 1u << 16; FLASH_CTLR = 1u << 16 | 1u << 19; flash_wait();
+    for (unsigned i = 0; i < 64; i++) { R32(at + 4 * i) = i < n ? w[i] : 0xFFFFFFFF; FLASH_CTLR = 1u << 16 | 1u << 18; flash_wait(); }
+    FLASH_ADDR = at; FLASH_CTLR = 1u << 16 | 1u << 6; flash_wait();
+    FLASH_CTLR = 1u << 15 | 1u << 7;
+}
 static void save(void) {
     struct cfg c = { .magic = CFG_MAGIC, .addr = S.addr, .cal = S.cal }; c.sum = cfg_sum(&c);
     uint32_t w[2] = { c.magic, (uint32_t)c.addr | (uint32_t)(uint8_t)c.cal << 8 | (uint32_t)c.sum << 16 };
     if (R32(CFG_FLASH) == w[0] && R32(CFG_FLASH + 4) == w[1]) return;
     uint32_t s = irq_off(); I2C_CTLR1 = 1;          /* do not acknowledge while the chip is busy, rather than hold the bus */
-    FLASH_KEYR = 0x45670123; FLASH_KEYR = 0xCDEF89AB; FLASH_MODEKEYR = 0x45670123; FLASH_MODEKEYR = 0xCDEF89AB;
-    FLASH_CTLR = 1u << 17; FLASH_ADDR = CFG_FLASH; FLASH_CTLR = 1u << 17 | 1u << 6; flash_wait();
-    FLASH_CTLR = 1u << 16; FLASH_CTLR = 1u << 16 | 1u << 19; flash_wait();
-    for (unsigned i = 0; i < 64; i++) { R32(CFG_FLASH + 4 * i) = i < 2 ? w[i] : 0xFFFFFFFF; FLASH_CTLR = 1u << 16 | 1u << 18; flash_wait(); }
-    FLASH_ADDR = CFG_FLASH; FLASH_CTLR = 1u << 16 | 1u << 6; flash_wait();
-    FLASH_CTLR = 1u << 15 | 1u << 7; I2C_CTLR1 = 0x401; irq_restore(s);
+    flash_page(CFG_FLASH, w, 2); I2C_CTLR1 = 0x401; irq_restore(s);
 }
 
+static void wait_ms(uint32_t n);
+static void to_bootloader(void) {                   /* restart into the chip's own USB loader, so an update needs no BOOT link */
+    TIM2_CH4CVR = 0; wait_ms(20); irq_off(); USB8(U_BASE) = 0; GPIO(PC, CFGXR) = 0x44444444;     /* let go of D+, so the computer sees the board leave */
+    FLASH_KEYR = 0x45670123; FLASH_KEYR = 0xCDEF89AB; FLASH_BOOTKEYR = 0x45670123; FLASH_BOOTKEYR = 0xCDEF89AB;
+    FLASH_STATR = 1u << 14; PFIC_CFGR = 0xBEEF0080; for (;;);
+}
 static void wait_ms(uint32_t n) { uint32_t t = ms; while (ms - t < n) IWDG_CTLR = 0xAAAA; }
+
+#ifdef DIAG
+/* make diag: when USB does not come up in 12 s, or the chip keeps resetting, store what happened and the main registers in flash at 0x8000 and restart
+ * into the loader. "p ADDRESS" (hex) then prints 8 words from there, or from any register, once USB works. */
+#include "diag.h"
+struct diag D __attribute__((section(".noinit")));
+static const uint32_t watch[] = { 0x40021000, 0x40021004, 0x40021014, 0x40021018, 0x4002101C, 0x40021024, 0x40010004, 0x40010018, 0x4001101C, 0x40011008, 0x40022000, 0x4002200C,
+    0x40023400, 0x40023404, 0x4002340C, 0x40023410, 0x40023420, 0x40007000, 0x40007004, 0x40023800, 0x40027008, 0x4002700C, 0xE000E040, 0xE000E104 };
+static void diag_dump(void) {
+    irq_off(); for (unsigned i = 0; i < sizeof watch / 4; i++) D.reg[i] = R32(watch[i]);
+    const uint32_t *p = (const uint32_t *)&D; for (unsigned n = 0; n < sizeof D / 4; n += 64) { IWDG_CTLR = 0xAAAA; unsigned k = sizeof D / 4 - n; flash_page(0x08008000 + 4 * n, p + n, k < 64 ? k : 64); }
+    D.magic = 0; irq_restore(8); to_bootloader();
+}
+static unsigned peek(const char *t, char *o) {
+    uint32_t a = 0; unsigned n = 0; for (t += 2; *t; t++) a = a << 4 | (uint32_t)(*t <= '9' ? *t - '0' : *t - 'a' + 10);
+    for (int i = 0; i < 8; i++) { uint32_t v = R32((a & ~3u) + 4 * i); for (int k = 28; k >= 0; k -= 4) o[n++] = "0123456789abcdef"[v >> k & 15]; o[n++] = i < 7 ? ' ' : '\n'; }
+    return n;
+}
+void fault_c(uint32_t cause, uint32_t epc) { TIM2_CH4CVR = 0; D.cause = cause; D.epc = epc; for (;;); }
+#endif
 
 int main(void) {
     FLASH_ACTLR = 2; RCC_CFGR0 = 0;                 /* flash wait states first, then 48 MHz */
@@ -105,6 +141,10 @@ int main(void) {
     RCC_AHBPCENR = RCC_AHBPCENR | 1u << 12 | 1u << 17; RCC_APB2PCENR = 1 | 7u << 2 | 1u << 9; RCC_APB1PCENR = 3u | 1u << 21;
     state_init(&S); S.wdt = RCC_RSTSCKR >> 29 & 1; RCC_RSTSCKR = 1u << 24;
 
+#ifdef DIAG
+    if (D.magic != DIAG_MAGIC) { memset(&D, 0, sizeof D); D.magic = DIAG_MAGIC; }
+    D.boots++; D.wdt = (uint8_t)(D.wdt << 1 | S.wdt);
+#endif
     TIM2(T_PSC) = 0; TIM2(T_ATRLR) = 2399; TIM2_CH4CVR = 0; TIM2(T_CHCTLR2) = 0x6800; TIM2(T_CCER) = 1u << 12; TIM2(T_BDTR) = 0x8000; TIM2(T_SWEVGR) = 1; TIM2(T_CTLR1) = 0x81;     /* 20 kHz, off */
     GPIO(PA, BCR) = 0xFFFF; GPIO(PB, OUTDR) = 0xFFFE; GPIO(PC, BSHR) = 3u << 14; GPIO(PC, BSXR) = 2;     /* pull-ups on PC14, PC15 and D+ */
     lights_off(); GPIO(PC, CFGHR) = 0x88444444; GPIO(PC, CFGXR) = 0x44444484;                             /* SWD still works until the I2C pins are set below */
@@ -116,6 +156,9 @@ int main(void) {
     IRQ_ON(IRQ_SYSTICK); IRQ_ON(IRQ_TIM3); irq_restore(8);
 
     const struct cfg *c = (const struct cfg *)CFG_FLASH; if (cfg_ok(c)) { S.addr = c->addr; S.cal = c->cal; }
+#ifdef DIAG
+    if (D.boots > 4) diag_dump();
+#endif
     wait_ms(250);                                   /* a programmer can catch the chip here, before SWD gives its two pins to I2C */
     uint32_t links = GPIO(PC, INDR) >> 14 & 3; R16(0x4002700C) = R16(0x4002700E) = 0;
     address = S.addr ? S.addr : (uint8_t)(0x2F + (~links & 3));
@@ -126,7 +169,12 @@ int main(void) {
     for (;;) {
         if (ms != fed) { fed = ms; IWDG_CTLR = 0xAAAA; }     /* fed only while the light and time interrupt runs too */
         i2c_watch(); usb_poll();
+#ifdef DIAG
+        D.ms = ms; D.pc = GPIO(PC, INDR); D.udev = USB8(U_UDEV); D.mis = USB8(U_MIS); D.uctl = USB_CTRL(0); D.i2c = I2C_STAR2; D.vdd = S.hv.vdd; D.dv = S.hv.dv; D.pulses = S.n.total;
+        if (ms > 12000 && !usb_configured()) diag_dump();
+#endif
         if (S.clear) { uint32_t s = irq_off(); S.clear = false; S.n.total = S.n.seen = 0; irq_restore(s); }
+        if (S.boot) to_bootloader();
         if (S.save) { S.save = false; save(); }
         if (ms - t_hv >= 5) {
             t_hv += 5; uint32_t ref = adc_sum(15, 16), sense = adc_sum(4, 16), s = irq_off();
@@ -136,7 +184,11 @@ int main(void) {
         if (!S.hv.on) TIM2_CH4CVR = 0;              /* off without waiting for the next step */
         if (ms - t_hv00 >= 1000) { t_hv00 += 1000; uint32_t s = irq_off(); S.uptime++; second_tick(&S.n); irq_restore(s); usb_write(out, log_line(&S, out)); }
         for (int ch; (ch = usb_getc()) >= 0;) {
-            if (ch == '\r' || ch == '\n') { text[n] = 0; if (n && !skip) { uint32_t s = irq_off(); unsigned k = shell_line(&S, text, out); irq_restore(s); usb_write(out, k); } n = 0; skip = false; }
+            if (ch == '\r' || ch == '\n') { text[n] = 0;
+#ifdef DIAG
+                if (n > 2 && text[0] == 'p') { usb_write(out, peek(text, out)); n = 0; continue; }
+#endif
+                if (n && !skip) { uint32_t s = irq_off(); unsigned k = shell_line(&S, text, out); irq_restore(s); usb_write(out, k); } n = 0; skip = false; }
             else if (n < sizeof text - 1) text[n++] = (char)ch; else skip = true;
         }
     }

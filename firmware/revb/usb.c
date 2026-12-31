@@ -71,11 +71,19 @@ static void setup(void) {
     USB_CTRL(0) = R_TOG | T_TOG | RES(ACK, ACK);
 }
 
+#ifdef DIAG
+#include "diag.h"
+#endif
 ISR(usb_isr) {
     uint8_t fg = USB8(U_FG);
+#ifdef DIAG
+    { uint8_t st = USB8(U_ST); D.n_usb++; if (fg & 1) D.n_rst++; if (fg & 4) D.n_sus++; if (fg & 2) D.n_tok[st >> 4 & 3]++; D.last_fg = fg;
+      unsigned k = D.at < 40 ? D.at++ : 39; D.ev[k].fg = fg; D.ev[k].st = st; D.ev[k].t = (uint16_t)R32(0xE000F008); D.ev[k].len = (uint8_t)USB_RX_LEN;
+      if ((fg & 2) && (st & 0x30) == 0x30 && D.sets < 8) { for (int i = 0; i < 8; i++) D.set[D.sets][i] = ep0[i]; D.sets++; } }
+#endif
     if (fg & 2) {
         uint8_t st = USB8(U_ST), ep = st & 15, tok = st >> 4 & 3;
-        if (ep == 0 && tok == 3) setup();
+        if (tok == 3) setup();                      /* the chip leaves an old endpoint number here with a SETUP, so do not look at it */
         else if (ep == 0 && tok == 2) {
             if (request == 5) { USB8(U_ADDR) = new_addr; request = 0; }
             chunk(); USB_CTRL(0) ^= T_TOG;

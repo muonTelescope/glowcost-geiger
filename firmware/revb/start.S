@@ -49,6 +49,11 @@ _start:
     csrw 0x804, zero            /* no hardware stacking, no nesting: every handler is short and compiled to save its own registers */
     call main
 fault_isr:                      /* stop the 400 V drive, then wait for the watchdog */
+#ifdef DIAG
+    csrr a0, mcause
+    csrr a1, mepc
+    j   fault_c
+#endif
     li  t0, 0x40000040
     sw  zero, 0(t0)
     j   .

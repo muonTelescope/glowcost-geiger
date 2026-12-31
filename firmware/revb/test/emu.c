@@ -19,7 +19,7 @@ static int fails, checks;
 /* ---- blocks ---- */
 static uint32_t gpio[3][16], ahb, apb1, apb2, afio1, afioc, rstf, ien[4], adc2, adc_ch, adc_smp1, adc_smp2, adc3, stk[6], iw_k, iw_psc, iw_rl; static uint64_t adc_done, iw_t; static bool iw_on;
 static uint32_t t2[32], t3[32]; static double volts, sense, tube_a, vdd = 3.3; static bool open_divider; static uint8_t links = 3;
-static uint32_t cc1, cc2, latency, flctl, fladdr, buf[64]; static int klock = 2, mlock = 2, loaded; static bool cfg48;
+static uint32_t cc1, cc2, latency, flctl, fladdr, buf[64]; static int klock = 2, mlock = 2, loaded, bootk = 2, booted; static bool bootsel; static bool cfg48, diag; static bool page_ok(uint32_t a) { return a == 0x0800F700 || (diag && a >= 0x08008000 && a < 0x0800A000 && !(a & 255)); }
 static uint16_t ic1, ic2, ioa, isr1, isr2, idr; static bool irx, itxw, sr1_read;
 static uint8_t ub[0x74]; static uint32_t udma[8]; static uint16_t uctl[8], ulen[8];
 static uint64_t lit[LEDS], lit_from; static int lit_now = -1; static uint64_t po_rise; static int po_count; static double po_min = 1e9, po_max;
@@ -82,15 +82,18 @@ static uint32_t io(uint32_t a, uint32_t v, bool w) {
     case 0x4002700C: if (!(ahb >> 17 & 1)) DIE("PD clock"); REG(cc1); case 0x4002700E: REG(cc2);
     case 0x40022000: REG(latency); case 0x40022004: if (v == (klock == 2 ? 0x45670123 : 0xCDEF89AB)) klock--; else DIE("flash key"); return 0;
     case 0x40022024: if (v == (mlock == 2 ? 0x45670123 : 0xCDEF89AB)) mlock--; else DIE("fast key"); return 0;
-    case 0x4002200C: return 0; case 0x40022014: REG(fladdr);
-    case 0x40022010: if (w) { if (klock || mlock) DIE("flash locked"); flctl = v; if (v == (1u << 17 | 64)) { if (fladdr != 0x0800F700) DIE("erase of %x", fladdr); memset(flash + 0xF700, 255, 256); } if (v == (1u << 16 | 1u << 19)) loaded = 0, memset(buf, 255, 256); if (v == (1u << 16 | 1u << 18)) loaded++;
-        if (v == (1u << 16 | 64)) { if (loaded != 64 || fladdr != 0x0800F700) DIE("program"); for (int i = 0; i < 256; i++) flash[0xF700 + i] &= ((uint8_t *)buf)[i]; } if (v >> 7 & 1) klock = 2; if (v >> 15 & 1) mlock = 2; } return flctl;
+    case 0x40022028: if (v == (bootk == 2 ? 0x45670123 : 0xCDEF89AB)) bootk--; else DIE("boot key"); return 0;
+    case 0xE000E048: if (w && v == 0xBEEF0080 && bootsel && !(mstatus & 8) && !(uint16_t)t2[0x40 / 4] && !ub[0]) booted++; else DIE("reset"); return 0;
+    case 0x4002200C: if (w && v >> 14 & 1) { if (klock || bootk) DIE("boot mode locked"); bootsel = true; } return 0; case 0x40022014: REG(fladdr);
+    case 0x40022010: if (w) { if (klock || mlock) DIE("flash locked"); flctl = v; if (v == (1u << 17 | 64)) { if (!page_ok(fladdr)) DIE("erase of %x", fladdr); memset(flash + (fladdr & 0xFFFF), 255, 256); } if (v == (1u << 16 | 1u << 19)) loaded = 0, memset(buf, 255, 256); if (v == (1u << 16 | 1u << 18)) loaded++;
+        if (v == (1u << 16 | 64)) { if (loaded != 64 || !page_ok(fladdr)) DIE("program"); for (int i = 0; i < 256; i++) flash[(fladdr & 0xFFFF) + i] &= ((uint8_t *)buf)[i]; } if (v >> 7 & 1) klock = 2; if (v >> 15 & 1) mlock = 2; } return flctl;
     case 0x40003000: if (w) { if (v == 0xAAAA) iw_t = cyc; else if (v == 0xCCCC) iw_on = true, iw_t = cyc; else iw_k = v; } return 0;
     case 0x40003004: REG(iw_psc); case 0x40003008: REG(iw_rl);
     case 0xE000F000: REG(stk[0]); case 0xE000F004: REG(stk[1]); case 0xE000F008: REG(stk[2]); case 0xE000F00C: REG(stk[3]); case 0xE000F010: REG(stk[4]); case 0xE000F014: REG(stk[5]);
     case 0xE000E100: case 0xE000E104: if (w) ien[(a >> 2) & 3] |= v; return ien[(a >> 2) & 3];
     case 0x1FFFF7E8: case 0x1FFFF7EC: case 0x1FFFF7F0: return 0xABCD0000 + (a & 15);
     }
+    if (diag && !w) return 0;
     DIE("%s of unknown address %08x", w ? "write" : "read", a); return 0;
 }
 static uint32_t usb(uint32_t a, uint32_t v, bool w) {
@@ -110,8 +113,8 @@ static uint32_t rd(uint32_t a, int n) {
 static void wr(uint32_t a, uint32_t v, int n) {
     if (a & (n - 1)) DIE("misaligned write %08x", a);
     if (a >= 0x20000000 && a < 0x20005000) { memcpy(ram + (a - 0x20000000), &v, n); return; }
-    if (a >= 0x0800F700 && a < 0x0800F800 && n == 4 && flctl == 1u << 16) { buf[(a & 255) / 4] = v; return; }
-    if (a >= 0x08000000 && a < 0x0800F800) { if (flctl >> 16 & 1 && a >= 0x0800F700) { buf[(a & 255) / 4] = v; return; } DIE("write to flash %08x", a); return; }
+    if (page_ok(a & ~255u) && n == 4 && flctl == 1u << 16) { buf[(a & 255) / 4] = v; return; }
+    if (a >= 0x08000000 && a < 0x0800F800) { if (flctl >> 16 & 1 && page_ok(a & ~255u)) { buf[(a & 255) / 4] = v; return; } DIE("write to flash %08x", a); return; }
     if (n < 4) v &= (1u << 8 * n) - 1;
     if ((a & ~0xFFu) == 0x40023400) usb(a, v, true); else io(a, v, true);
 }
@@ -193,7 +196,8 @@ static void put(uint8_t ad, uint8_t r, uint8_t v) { uint8_t b[2] = { r, v }; CHE
 /* ---- a PC on the USB port ---- */
 static uint8_t *ubuf(int e) { return ram + (udma[e] - 0x20000000); }
 static void ufire(uint8_t st, int len) { ub[7] = st; ub[8] = len; ub[6] |= 2; UNTIL(!(ub[6] & 2), 5000); us(10); }
-static bool uout(int e, int pid, const void *p, int n, int *tog) { if ((uctl[e] >> 2 & 3) != 0 && pid != 3) return false; bool ok = pid == 3 || (uctl[e] >> 7 & 1) == *tog; memcpy(ubuf(e), p, n); if (pid != 3 && (uctl[e] & 0x10) && ok) uctl[e] ^= 0x80; ufire(pid << 4 | e | (ok ? 0x40 : 0), n); *tog ^= 1; return ok; }
+/* the real chip reports an old endpoint number, often 2, with a SETUP */
+static bool uout(int e, int pid, const void *p, int n, int *tog) { if ((uctl[e] >> 2 & 3) != 0 && pid != 3) return false; bool ok = pid == 3 || (uctl[e] >> 7 & 1) == *tog; memcpy(ubuf(e), p, n); if (pid != 3 && (uctl[e] & 0x10) && ok) uctl[e] ^= 0x80; ufire(pid << 4 | (pid == 3 ? 2 : e) | (ok ? 0x40 : 0), n); *tog ^= 1; return ok; }
 static int uin(int e, uint8_t *o, int *tog) { if ((uctl[e] & 3) == 3) return -2; if (uctl[e] & 3) return -1; int n = ulen[e]; if ((uctl[e] >> 6 & 1) != *tog) return -3; memcpy(o, ubuf(e), n); if (uctl[e] & 0x10) uctl[e] ^= 0x40; ufire(2 << 4 | e, 0); *tog ^= 1; return n; }
 static int control(uint8_t t, uint8_t r, uint16_t v, uint16_t i, uint16_t n, uint8_t *d) {
     uint8_t s[8] = { t, r, v, v >> 8, i, i >> 8, n, n >> 8 }; int tg = 0, got = 0; uout(0, 3, s, 8, &tg); if ((uctl[0] & 3) == 3) return -1; tg = 1;
@@ -206,8 +210,12 @@ static int intog, outtog; static int serial(char *o, int max, double wait_us) { 
 int main(int c, char **v) {
     FILE *f = fopen(c > 1 ? v[1] : "build/geiger.bin", "rb"); memset(flash, 255, sizeof flash); if (!f || !fread(flash, 1, 0xF700, f)) return puts("no binary"), 1; fclose(f);
     setvbuf(stdout, 0, _IOLBF, 0); reset(0); uint8_t A = 0x2F, b[256];
+    if (c > 2) {        /* build/emu build/diag.bin OUT: the diagnostic build with a host that never configures it; writes its flash record to OUT */
+        diag = true; us(1000000); ub[6] |= 1; us(100); control(0x80, 6, 0x100, 0, 64, b); for (int i = 0; i < 130 && !booted; i++) us(100000);
+        FILE *o = fopen(v[2], "wb"); fwrite(flash + 0x8000, 1, 0x2000, o); fclose(o); printf("record after %.1f s, %d restart into the loader\n", cyc / 48e6, booted); return booted != 1;
+    }
     us(100000); CHECK(!(afio1 >> 24 & 7), "SWD must stay open at first"); us(200000); CHECK(volts == 0 && ontime() == 0, "no voltage at power-up");
-    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x10, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
+    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x11, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
     put(A, REG_CTRL, 1); us(2000000); tube_a = 3e-6; us(300000); CHECK(fabs(volts - 400) < 5 && get(A, REG_STATUS, 1) == (ST_HV | ST_READY), "%g V status %x", volts, get(A, REG_STATUS, 1)); CHECK(fabs(get(A, REG_HV, 2) - 4000.0) < 50, "%u", get(A, REG_HV, 2)); CHECK(peak < 420, "%g", peak);
     printf("400 V: %.1f V after 2.3 s, peak %.1f, on-time %.1f us\n", volts, peak, ontime());
     /* pulses with an echo each, while the bus and every light are busy */
@@ -224,12 +232,13 @@ int main(int c, char **v) {
     int walk = 0, ends = 0; while (walk < 75 && b[walk]) { if (b[walk + 1] == 5) ends++; walk += b[walk]; } CHECK(walk == 75 && ends == 3, "descriptor chain %d, %d endpoints", walk, ends); CHECK(control(0x80, 6, 0x303, 0x409, 255, b) == 50 && b[2] == 'A', "serial number"); CHECK(control(0x80, 6, 0x600, 0, 10, b) == -1, "unknown descriptor must stall");
     CHECK(control(0, 9, 1, 0, 0, b) == 0, "configure"); uint8_t lc[7] = { 0, 0x4B, 0, 0, 0, 0, 8 }; CHECK(control(0x21, 0x20, 0, 0, 7, lc) == 0 && control(0xA1, 0x21, 0, 0, 7, b) == 7 && !memcmp(lc, b, 7), "line coding"); CHECK(control(0x21, 0x22, 3, 0, 0, b) == 0, "open");
     char t[4096]; intog = outtog = 0; serial(t, 4096, 1100000); CHECK(strstr(t, " count=") && strstr(t, " hv=") && strstr(t, "\r\n"), "log: %s", t); printf("USB log: %s", strstr(t, "s=") ? strstr(t, "s=") : "none\n");
-    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 10\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
+    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 11\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
     int bad = outtog ^ 1; memcpy(ubuf(2), "hv 0\r", 5); CHECK(!uout(2, 0, "hv 0\r", 5, &bad), "repeat"); us(5000); CHECK(get(A, REG_CTRL, 1) == 1, "a repeated packet must be ignored");
     /* over-long line, then the port closed with data waiting */
     char lg[64]; memset(lg, 'a', 64); for (int i = 0; i < 3; i++) { uout(2, 0, lg, 64, &outtog); us(2000); } uout(2, 0, "\rr 0 1\r", 7, &outtog); serial(t, 4096, 20000); CHECK(strstr(t, "47\r\n") && !strchr(t, '?'), "%s", t); control(0x21, 0x22, 0, 0, 0, b); us(1200000); CHECK(get(A, REG_ID, 1) == 0x47, "alive with the port closed");
     /* stored address and calibration, across a power cycle */
     put(A, REG_ADDR, 0x44); put(A, REG_CAL, (uint8_t)-10); put(A, REG_CMD, CMD_SAVE); us(50000); CHECK(flash[0xF704] == 0x44, "%x", flash[0xF704]); CHECK(get(A, REG_ID, 1) == 0x47, "old address until the reset");
+    CHECK(uout(2, 0, "boot\r", 5, &outtog), "send"); us(60000); CHECK(booted == 1, "boot command: %d restarts into the loader", booted); klock = 2;
     volts = sense = tube_a = 0; links = 0; reset(0); us(300000); CHECK(get(0x44, REG_ID, 1) == 0x47 && (int8_t)get(0x44, REG_CAL, 1) == -10, "stored settings"); CHECK(!volts && !get(0x44, REG_CTRL, 1), "off again after a reset"); put(0x44, REG_ADDR, 0); put(0x44, REG_CAL, 0); put(0x44, REG_CMD, CMD_SAVE); us(50000);
     for (int i = 0; i < 4; i++) { links = i; reset(0); us(300000); CHECK(get(0x2F + (3 - i), REG_ID, 1) == 0x47, "links %d", i); }
     /* faults */

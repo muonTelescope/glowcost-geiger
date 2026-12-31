@@ -39,6 +39,7 @@ unsigned shell_line(struct state *s, const char *p, char *out) {
     if (word(&p, "hv") && num(&p, &a) && a <= 1 && end(p)) reg_write(s, REG_CTRL, (uint8_t)a);
     else if (word(&p, "clear") && end(p)) reg_write(s, REG_CMD, CMD_CLEAR);
     else if (word(&p, "save") && end(p)) reg_write(s, REG_CMD, CMD_SAVE);
+    else if (word(&p, "boot") && end(p)) { reg_write(s, REG_CTRL, 0); s->boot = true; }
     else if (word(&p, "all") && num(&p, &a) && a <= 255 && end(p)) for (int i = 0; i < LEDS; i++) s->led[i] = (uint8_t)a;
     else if (word(&p, "led") && num(&p, &a) && a >= 1 && a <= LEDS && num(&p, &b) && b <= 255 && end(p)) s->led[a - 1] = (uint8_t)b;
     else if (word(&p, "r") && num(&p, &a) && num(&p, &b) && b >= 1 && b <= 32 && a + b <= REG_LEN && end(p)) {
@@ -52,5 +53,5 @@ unsigned shell_line(struct state *s, const char *p, char *out) {
     } else goto bad;
     str(&t, "ok\r\n"); return t.n;
 bad:
-    str(&t, "? hv 0|1, clear, all 0-255, led 1-42 0-255, r REG N, w REG VALUE..., save\r\n"); return t.n;
+    str(&t, "? hv 0|1, clear, all 0-255, led 1-42 0-255, r REG N, w REG VALUE..., save, boot\r\n"); return t.n;
 }
