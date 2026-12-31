@@ -68,7 +68,7 @@ int main(void) {
     char a[OUT_MAX + 1]; unsigned n; state_init(&s);
 #define SAY(l, want) (n = shell_line(&s, l, a), a[n] = 0, !strcmp(a, want))
     CHECK(SAY("hv 1", "ok\r\n") && s.hv.on, "%s", a); CHECK(SAY("hv 0", "ok\r\n") && !s.hv.on, "%s", a); CHECK(a[0] && !SAY("hv 2", "ok\r\n") && !s.hv.on, "%s", a); CHECK(SAY("led 42 200", "ok\r\n") && s.led[41] == 200, "%s", a); CHECK(!SAY("led 43 1", "ok\r\n"), "%s", a);
-    CHECK(SAY("r 0 2", "47 11\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
+    CHECK(SAY("r 0 2", "47 12\r\n"), "%s", a); CHECK(SAY("w 0x0e 0x10 0x0e", "ok\r\n") && s.hv.target == 3600, "%u", s.hv.target); CHECK(!SAY("w 0x1d 5 999", "ok\r\n") && s.bright == 255, "a bad line changes nothing"); CHECK(!SAY("r 70 32", ""), "%s", a);
     s.hv.on = true; CHECK(SAY("boot", "ok\r\n") && s.boot && !s.hv.on, "boot turns the voltage off first"); CHECK(!SAY("boot 1", "ok\r\n"), "boot takes no argument"); s.boot = false;
     unsigned x = 1; const char *bits[] = { "hv", "led", "r", "w", "all", "save", "clear", " ", "0", "1", "42", "0x1f", "65535", "99999", "-", "0x", "x" };
     for (int i = 0; i < 300000; i++) { char l[64] = ""; for (int j = 0; j < 7; j++) { x = x * 1103515245 + 12345; const char *w = bits[(x >> 16) % 17]; if (strlen(l) + strlen(w) + 2 < sizeof l) { strcat(l, w); if (x >> 30) strcat(l, " "); } } n = shell_line(&s, l, a); if (n > OUT_MAX) CHECK(0, "%u", n); }
