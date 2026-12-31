@@ -127,7 +127,7 @@ static void diag_dump(void) {
     const uint32_t *p = (const uint32_t *)&D; for (unsigned n = 0; n < sizeof D / 4; n += 64) { IWDG_CTLR = 0xAAAA; unsigned k = sizeof D / 4 - n; flash_page(0x08008000 + 4 * n, p + n, k < 64 ? k : 64); }
     D.magic = 0; irq_restore(8); to_bootloader();
 }
-static uint32_t period = 2400;                     /* "t PERIOD" (hex, 1/48 us) tries another switching rate, 20 to 50 kHz; the on-time stays under 60 % of it and 20 us */
+static uint32_t period = 1600;                     /* "t PERIOD" (hex, 1/48 us) tries another switching rate, 20 to 50 kHz; the on-time stays under 60 % of it and 20 us */
 static unsigned peek(const char *t, char *o) {
     bool set = *t == 't'; uint32_t a = 0; unsigned n = 0; for (t += 2; *t; t++) a = a << 4 | (uint32_t)(*t <= '9' ? *t - '0' : *t - 'a' + 10);
     if (set) { if (a < 960 || a > 2400 || S.hv.on) return 0; period = a; TIM2(T_ATRLR) = a - 1; a = 0x40000020; }
@@ -150,7 +150,7 @@ int main(void) {
     if (D.magic != DIAG_MAGIC) { memset(&D, 0, sizeof D); D.magic = DIAG_MAGIC; }
     D.boots++; D.wdt = (uint8_t)(D.wdt << 1 | S.wdt);
 #endif
-    TIM2(T_PSC) = 0; TIM2(T_ATRLR) = 2399; TIM2_CH4CVR = 0; TIM2(T_CHCTLR2) = 0x6800; TIM2(T_CCER) = 1u << 12; TIM2(T_BDTR) = 0x8000; TIM2(T_SWEVGR) = 1; TIM2(T_CTLR1) = 0x81;     /* 20 kHz, off */
+    TIM2(T_PSC) = 0; TIM2(T_ATRLR) = 1599; TIM2_CH4CVR = 0; TIM2(T_CHCTLR2) = 0x6800; TIM2(T_CCER) = 1u << 12; TIM2(T_BDTR) = 0x8000; TIM2(T_SWEVGR) = 1; TIM2(T_CTLR1) = 0x81;     /* 30 kHz, off; the first real board holds 370 V at this rate and only 343 V at 20 kHz */
     GPIO(PA, BCR) = 0xFFFF; GPIO(PB, OUTDR) = 0xFFFE; GPIO(PC, BSHR) = 3u << 14; GPIO(PC, BSXR) = 2;     /* pull-ups on PC14, PC15 and D+ */
     lights_off(); GPIO(PC, CFGHR) = 0x88444444; GPIO(PC, CFGXR) = 0x44444484;                             /* SWD still works until the I2C pins are set below */
     R16(0x4002700C) = R16(0x4002700E) = 3u << 2;    /* these two pins also have their own 80 uA pull-ups */

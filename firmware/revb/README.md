@@ -1,6 +1,6 @@
 # Firmware for board 0v1 (CH32X035F8U6)
 
-Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The 400 V supply holds 300 V but stops near 343 V, then reports "voltage too low" (`sim/revb/README.md`). The tube input and I²C have only run in the emulator so far.
+Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The 400 V supply holds 300 V but stops near 343 V at 20 kHz and 370 V at 30 kHz (used from 0x12 on), short of 400 V, then reports "voltage too low" (`sim/revb/README.md`). The tube input and I²C have only run in the emulator so far.
 
 ```
 make            # builds build/geiger.bin (needs riscv64-elf-gcc, from Homebrew)
@@ -37,7 +37,7 @@ I²C address `0x2F`, plus 1 and 2 for the links underneath, or the stored addres
 | Reg | Name | | Meaning |
 |---|---|---|---|
 | 0x00 | ID | R | 0x47 |
-| 0x01 | FW | R | 0x11 |
+| 0x01 | FW | R | 0x12 |
 | 0x02 | STATUS | R | 1 voltage on, 2 over-voltage, 4 ready, 8 failed, 16 USB open, 32 last reset was the watchdog |
 | 0x03 | CTRL | RW | 1 = high voltage on |
 | 0x04 | COUNT | R | total pulses, 32 bit |

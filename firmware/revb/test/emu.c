@@ -54,7 +54,7 @@ static uint32_t io(uint32_t a, uint32_t v, bool w) {
         uint32_t *o = &gpio[p][3]; if (r == 4) *o = (*o & ~(v >> 16)) | (v & 0xFFFF); else if (r == 5) *o &= ~(v & 0xFFFF); else if (r == 8) *o = (*o & ~((v >> 16 & 0xFF) << 16)) | (v & 0xFF) << 16; else if (r != 2) gpio[p][r] = v;
         pins(); return 0;
     }
-    if ((a & ~0x7Fu) == 0x40000000) { if (!(apb1 & 1)) DIE("TIM2 has no clock"); int r = (a & 0x7F) / 4; if (w) { t2[r] = v; if (r == 16 && v > 960) DIE("on-time %u above 20 us", v); if (r == 11 && v != 2399) DIE("period"); } return t2[r]; }
+    if ((a & ~0x7Fu) == 0x40000000) { if (!(apb1 & 1)) DIE("TIM2 has no clock"); int r = (a & 0x7F) / 4; if (w) { t2[r] = v; if (r == 16 && v > 960) DIE("on-time %u above 20 us", v); if (r == 11 && v != 1599) DIE("period"); } return t2[r]; }
     if ((a & ~0x7Fu) == 0x40000400) { if (!(apb1 & 2)) DIE("TIM3 has no clock"); int r = (a & 0x7F) / 4; if (r == 9) return cyc / F & 0xFFFF; if (w) { if (r == 4) t3[4] &= v; else t3[r] = v; return 0; } if (r == 13) t3[4] &= ~2u; return t3[r]; }
     if (a >= 0x40012400 && a <= 0x40012450) {
         if (!(apb2 >> 9 & 1)) DIE("ADC has no clock");
@@ -172,7 +172,7 @@ static void tick(uint64_t to) {
     while (cyc < to && !dead) {
         uint64_t c0 = cyc; step(); uint32_t dc = cyc - c0;
         if (stk[0] & 1) { uint32_t o = stk[2]; stk[2] += dc; if (o < stk[4] && stk[2] >= stk[4]) { stk[1] = 1; if (stk[0] & 8) stk[2] = 0; } else if (o > stk[4] + 2000) DIE("light timer ran past its end: %u of %u", o, stk[4]); }
-        while (plant_t < cyc) { plant_t += F * 100; double t = ontime(), c = 6.2e-9, e = .5 * c * volts * volts + 8.2e-5 * t * t * 1e-4 - volts * (volts / 20e6 + (volts > 330 ? tube_a : 0)) * 1e-4; volts = fmin(sqrt(fmax(e, 0) * 2 / c), 494); if (volts > peak) peak = volts; sense += ((open_divider ? 0 : volts * .12 / 40.12) - sense) * .1 / 12; }
+        while (plant_t < cyc) { plant_t += F * 100; double t = ontime(), c = 6.2e-9, e = .5 * c * volts * volts + 12.3e-5 * t * t * 1e-4 - volts * (volts / 20e6 + (volts > 330 ? tube_a : 0)) * 1e-4; volts = fmin(sqrt(fmax(e, 0) * 2 / c), 494); if (volts > peak) peak = volts; sense += ((open_divider ? 0 : volts * .12 / 40.12) - sense) * .1 / 12; }
         if (iw_on && cyc - iw_t > (uint64_t)(iw_rl + 1) * (4u << iw_psc) * 1024) { resets++; reset(1u << 29); }
         if (pulse_every && cyc / 48.0 > edge_next) { bool on = volts > 330; if (on && (t3[0] & 1) && (t3[8] & 1)) { t3[13] = (uint32_t)(cyc / F) & 0xFFFF; t3[4] |= 2; } if (echo) { echo = false; edge_next += pulse_every - 40; } else { if (on) pulses++; echo = true; edge_next += 40; } }      /* each pulse rings once, 40 us later */
     }
@@ -215,7 +215,7 @@ int main(int c, char **v) {
         FILE *o = fopen(v[2], "wb"); fwrite(flash + 0x8000, 1, 0x2000, o); fclose(o); printf("record after %.1f s, %d restart into the loader\n", cyc / 48e6, booted); return booted != 1;
     }
     us(100000); CHECK(!(afio1 >> 24 & 7), "SWD must stay open at first"); us(200000); CHECK(volts == 0 && ontime() == 0, "no voltage at power-up");
-    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x11, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
+    CHECK(get(A, REG_ID, 1) == 0x47 && get(A, REG_FW, 1) == 0x12, "identity"); CHECK(!i2c_w(0x30, b, 1), "answers to a foreign address"); CHECK(i2c_r(A, 0, b, REG_LEN) && b[0] == 0x47 && b[REG_BRIGHT] == 255 && b[REG_LEN - 1] == 0, "whole map"); CHECK(fabs(get(A, REG_VDD, 2) - 3300.0) < 15, "rail %u mV", get(A, REG_VDD, 2));
     put(A, REG_CTRL, 1); us(2000000); tube_a = 3e-6; us(300000); CHECK(fabs(volts - 400) < 5 && get(A, REG_STATUS, 1) == (ST_HV | ST_READY), "%g V status %x", volts, get(A, REG_STATUS, 1)); CHECK(fabs(get(A, REG_HV, 2) - 4000.0) < 50, "%u", get(A, REG_HV, 2)); CHECK(peak < 420, "%g", peak);
     printf("400 V: %.1f V after 2.3 s, peak %.1f, on-time %.1f us\n", volts, peak, ontime());
     /* pulses with an echo each, while the bus and every light are busy */
@@ -232,7 +232,7 @@ int main(int c, char **v) {
     int walk = 0, ends = 0; while (walk < 75 && b[walk]) { if (b[walk + 1] == 5) ends++; walk += b[walk]; } CHECK(walk == 75 && ends == 3, "descriptor chain %d, %d endpoints", walk, ends); CHECK(control(0x80, 6, 0x303, 0x409, 255, b) == 50 && b[2] == 'A', "serial number"); CHECK(control(0x80, 6, 0x600, 0, 10, b) == -1, "unknown descriptor must stall");
     CHECK(control(0, 9, 1, 0, 0, b) == 0, "configure"); uint8_t lc[7] = { 0, 0x4B, 0, 0, 0, 0, 8 }; CHECK(control(0x21, 0x20, 0, 0, 7, lc) == 0 && control(0xA1, 0x21, 0, 0, 7, b) == 7 && !memcmp(lc, b, 7), "line coding"); CHECK(control(0x21, 0x22, 3, 0, 0, b) == 0, "open");
     char t[4096]; intog = outtog = 0; serial(t, 4096, 1100000); CHECK(strstr(t, " count=") && strstr(t, " hv=") && strstr(t, "\r\n"), "log: %s", t); printf("USB log: %s", strstr(t, "s=") ? strstr(t, "s=") : "none\n");
-    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 11\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
+    CHECK(uout(2, 0, "r 0 2\rle", 8, &outtog), "send"); CHECK(uout(2, 0, "d 7 99\r", 7, &outtog), "send"); serial(t, 4096, 20000); CHECK(strstr(t, "47 12\r\n") && strstr(t, "ok\r\n"), "%s", t); CHECK(get(A, REG_LED + 6, 1) == 99, "light set over USB"); CHECK(get(A, REG_STATUS, 1) & ST_USB, "USB status");
     int bad = outtog ^ 1; memcpy(ubuf(2), "hv 0\r", 5); CHECK(!uout(2, 0, "hv 0\r", 5, &bad), "repeat"); us(5000); CHECK(get(A, REG_CTRL, 1) == 1, "a repeated packet must be ignored");
     /* over-long line, then the port closed with data waiting */
     char lg[64]; memset(lg, 'a', 64); for (int i = 0; i < 3; i++) { uout(2, 0, lg, 64, &outtog); us(2000); } uout(2, 0, "\rr 0 1\r", 7, &outtog); serial(t, 4096, 20000); CHECK(strstr(t, "47\r\n") && !strchr(t, '?'), "%s", t); control(0x21, 0x22, 0, 0, 0, b); us(1200000); CHECK(get(A, REG_ID, 1) == 0x47, "alive with the port closed");

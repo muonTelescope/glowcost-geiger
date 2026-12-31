@@ -109,6 +109,6 @@ Measured 31 December 2026 by the board itself, no tube, two resistor chains as t
 | 40 kHz | 15 µs (60 % of the period) | 348 V |
 | 50 kHz | 12 µs (60 % of the period) | 326 V |
 
-So 400 V is not reached. The model gives three to four times the measured current. A total of about 70 Ω in series with the inductor, instead of the assumed 18 Ω, comes within 2 µA of all seven steady states. Weak gain, node capacitance, slow diodes and inductor loss each miss several. Which part adds the resistance is not known yet.
+So 400 V is not reached. The model gives three to four times the measured current. A total of about 70 Ω in series with the inductor, instead of the assumed 18 Ω, comes within 2 µA of all seven steady states. Weak gain, node capacitance, slow diodes and inductor loss each miss several. The fuse measures 8 Ω and the inductor 14 Ω, both normal, so about 48 Ω is unexplained: the transistor, or losses in the inductor at these frequencies. A drop that depends on the base drive fits worse than a plain resistor (`board1_q.py`), so a smaller R8 is not expected to help.
 
-With 70 Ω, 20 µs at 30 kHz gives 15.8 µA at 400 V, and 20 µA is needed. Firmware alone would then stop short of 400 V.
+With 70 Ω, 20 µs at 30 kHz gives 15.8 µA at 400 V, and 20 µA is needed. Firmware alone would then stop short of 400 V. At 360 V the same setting gives 22.5 µA with 18 µA needed. Opening the second resistor chain would halve the load to 10 µA at 400 V, but leaves only one chain to discharge the supply.
