@@ -96,3 +96,19 @@ The 42 light lines do not change this much: on the final layout they couple 0.45
 - Assumed: 25 pF inductor capacitance (10 to 50 pF in the random runs), 25 % X7R loss at 200 V, Muon3's regulator and cable impedance, no inductor saturation, no leakage across a dirty board.
 - 40 random boards show the trend, not a production yield.
 - Nothing has been measured on hardware.
+
+## The first real board (`board1.py`, `board1_fix.py`)
+
+Measured 31 December 2026 by the board itself, no tube, two resistor chains as the load. The highest voltage each switching rate held:
+
+| Switching rate | On-time limit | Highest voltage held |
+|---|---|---|
+| 20 kHz | 20 µs | 343 V |
+| 25 kHz | 20 µs | 359 V |
+| 30 kHz | 20 µs | 370 V |
+| 40 kHz | 15 µs (60 % of the period) | 348 V |
+| 50 kHz | 12 µs (60 % of the period) | 326 V |
+
+So 400 V is not reached. The model gives three to four times the measured current. A total of about 70 Ω in series with the inductor, instead of the assumed 18 Ω, comes within 2 µA of all seven steady states. Weak gain, node capacitance, slow diodes and inductor loss each miss several. Which part adds the resistance is not known yet.
+
+With 70 Ω, 20 µs at 30 kHz gives 15.8 µA at 400 V, and 20 µA is needed. Firmware alone would then stop short of 400 V.

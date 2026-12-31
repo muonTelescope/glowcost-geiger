@@ -127,12 +127,17 @@ static void diag_dump(void) {
     const uint32_t *p = (const uint32_t *)&D; for (unsigned n = 0; n < sizeof D / 4; n += 64) { IWDG_CTLR = 0xAAAA; unsigned k = sizeof D / 4 - n; flash_page(0x08008000 + 4 * n, p + n, k < 64 ? k : 64); }
     D.magic = 0; irq_restore(8); to_bootloader();
 }
+static uint32_t period = 2400;                     /* "t PERIOD" (hex, 1/48 us) tries another switching rate, 20 to 50 kHz; the on-time stays under 60 % of it and 20 us */
 static unsigned peek(const char *t, char *o) {
-    uint32_t a = 0; unsigned n = 0; for (t += 2; *t; t++) a = a << 4 | (uint32_t)(*t <= '9' ? *t - '0' : *t - 'a' + 10);
+    bool set = *t == 't'; uint32_t a = 0; unsigned n = 0; for (t += 2; *t; t++) a = a << 4 | (uint32_t)(*t <= '9' ? *t - '0' : *t - 'a' + 10);
+    if (set) { if (a < 960 || a > 2400 || S.hv.on) return 0; period = a; TIM2(T_ATRLR) = a - 1; a = 0x40000020; }
     for (int i = 0; i < 8; i++) { uint32_t v = R32((a & ~3u) + 4 * i); for (int k = 28; k >= 0; k -= 4) o[n++] = "0123456789abcdef"[v >> k & 15]; o[n++] = i < 7 ? ' ' : '\n'; }
     return n;
 }
+#define PULSE(on) ((on) < period * 6 / 10 ? (on) : period * 6 / 10)
 void fault_c(uint32_t cause, uint32_t epc) { TIM2_CH4CVR = 0; D.cause = cause; D.epc = epc; for (;;); }
+#else
+#define PULSE(on) (on)
 #endif
 
 int main(void) {
@@ -178,7 +183,7 @@ int main(void) {
         if (S.save) { S.save = false; save(); }
         if (ms - t_hv >= 5) {
             t_hv += 5; uint32_t ref = adc_sum(15, 16), sense = adc_sum(4, 16), s = irq_off();
-            hv_step(&S.hv, sense, ref, 16, S.cal); TIM2_CH4CVR = S.hv.ontime; S.usb = usb_configured(); irq_restore(s);
+            hv_step(&S.hv, sense, ref, 16, S.cal); TIM2_CH4CVR = PULSE(S.hv.ontime); S.usb = usb_configured(); irq_restore(s);
             for (unsigned i = 0; i < LEDS; i++) on_us[i] = light_us(S.led[i], S.bright);
         }
         if (!S.hv.on) TIM2_CH4CVR = 0;              /* off without waiting for the next step */
@@ -186,7 +191,7 @@ int main(void) {
         for (int ch; (ch = usb_getc()) >= 0;) {
             if (ch == '\r' || ch == '\n') { text[n] = 0;
 #ifdef DIAG
-                if (n > 2 && text[0] == 'p') { usb_write(out, peek(text, out)); n = 0; continue; }
+                if (n > 2 && (text[0] == 'p' || text[0] == 't')) { usb_write(out, peek(text, out)); n = 0; continue; }
 #endif
                 if (n && !skip) { uint32_t s = irq_off(); unsigned k = shell_line(&S, text, out); irq_restore(s); usb_write(out, k); } n = 0; skip = false; }
             else if (n < sizeof text - 1) text[n++] = (char)ch; else skip = true;

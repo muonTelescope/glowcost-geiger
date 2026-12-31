@@ -1,6 +1,6 @@
 # Firmware for board 0v1 (CH32X035F8U6)
 
-Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The supply, the tube input and I²C have only run in the emulator so far.
+Runs the 400 V supply, counts pulses, drives the 42 lights, and answers on I²C and USB. It runs on the first real board (31 December 2026): USB, updates over USB, saved settings, and the 3.3 V and tube voltage readings work with the 400 V supply off. The 400 V supply holds 300 V but stops near 343 V, then reports "voltage too low" (`sim/revb/README.md`). The tube input and I²C have only run in the emulator so far.
 
 ```
 make            # builds build/geiger.bin (needs riscv64-elf-gcc, from Homebrew)
@@ -20,7 +20,7 @@ python3 flash.py build/geiger.bin       # needs only libusb, from Homebrew
 
 Debug port, not tried yet: a WCH-LinkE on the TC2030 pads or the pads underneath, during the first 200 ms after power-up. After that the two debug pins become I²C.
 
-`make diag` builds a version for USB trouble. If USB does not come up in 12 seconds it stores the USB events and main registers at 0x8000 and restarts into the loader. Once USB works, `p 8000` prints 8 words from there, and `flash.py --decode` explains a saved copy.
+`make diag` builds a version for USB trouble. If USB does not come up in 12 seconds it stores the USB events and main registers at 0x8000 and restarts into the loader. Once USB works, `p 8000` prints 8 words from there, and `flash.py --decode` explains a saved copy. With the supply off, `t PERIOD` (hex, in 1/48 µs, 3c0 to 960) tries another switching rate.
 
 ## Behaviour
 
